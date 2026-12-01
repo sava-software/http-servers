@@ -148,9 +148,6 @@ edges the ratchet cannot see.
   exercises core's provider path end-to-end but cannot kill core rows —
   cross-module tests are outside the owning suite's pattern. That is why the
   probe-and-branch fixture lives in core's own test sources.
-- **No fuzz workflow, on purpose.** CI owns `check`; the local release checklist
-  owns `hardeningCertifyAll` (seven project receipts, twelve suites, no running
-  sentinel) and `fuzzAll` (all five registered targets). Record both
-  `maxFuzzTime` and `maxParallelFuzzTargets`. A manual GitHub campaign may be
-  added for optional exploration, but this repo does not treat one as release
-  evidence. (Task semantics: `hardeningHelp`.)
+- **No fuzz workflow, on purpose.** A manual GitHub campaign may be added for
+  optional exploration, but this repo does not treat one as release evidence.
+  (Task semantics: `hardeningHelp`.)

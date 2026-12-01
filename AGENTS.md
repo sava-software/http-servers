@@ -118,7 +118,7 @@ recommendations `recommendModuleVersions` prints rest on that unverified metadat
   sava-build's HARDENING.md holds the argument behind every rule above.
 <!-- hardening-template block:end -->
 
-CI owns `check`; the local release checklist owns `hardeningCertifyAll`,
+The local release checklist owns `hardeningCertifyAll`,
 the explicit `fuzzAll` campaign and `./gradlew -PdependencyAudit checkModuleDirectivesScope`,
 the module-directive scope check that `check` and CI no longer run (`settings.gradle.kts`
 says why). Complete certification means seven project
@@ -368,8 +368,7 @@ transaction bytes — states the rule checks would otherwise dereference and thr
   don't force levels or detach parent handlers). Flip it on the first time a test needs a
   raw-socket HTTP server (the escape hatch for "unreachable in-harness" transport
   acceptances), a deterministic scheduler, or a new recorder — instead of hand-rolling
-  another copy — and migrate the inline helpers opportunistically, re-running the owning
-  suites.
+  another copy — and migrate the inline helpers opportunistically.
 - **Fuzz harness**: write a class with `public static void fuzzerTestOneInput(byte[])` and no
   Jazzer imports (so it compiles with the regular test sources), then
   `fuzz.register("<name>") { targetClass = ...; maxLen = ...; seedCorpus = layout.projectDirectory.dir("src/test/resources/fuzz/<name>") }`.
