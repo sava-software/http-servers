@@ -21,7 +21,7 @@ final class HelidonQueryHandler implements Handler {
 
   @Override
   public void handle(final ServerRequest request, final ServerResponse response) {
-    final var httpResponse = queryHandler.httpResponse(new HelidonRequest(request));
+    final var httpResponse = queryHandler.httpResponse(new HelidonRequest(request, response));
     writeResponse(response, httpResponse);
   }
 }

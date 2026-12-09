@@ -2,17 +2,22 @@ package software.sava.http_servers.helidon;
 
 import io.helidon.http.HeaderNames;
 import io.helidon.webserver.http.ServerRequest;
+import io.helidon.webserver.http.ServerResponse;
 import software.sava.http_servers.core.request.Request;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.stream.Collectors;
 
 final class HelidonRequest implements Request {
 
   private final ServerRequest request;
+  private final ServerResponse response;
 
-  HelidonRequest(final ServerRequest request) {
+  HelidonRequest(final ServerRequest request, final ServerResponse response) {
     this.request = request;
+    this.response = response;
   }
 
   @Override
@@ -45,10 +50,40 @@ final class HelidonRequest implements Request {
   public byte[] body() {
     // a request without an entity hands back an empty stream (as(byte[].class) would throw
     // "No entity" instead), so the never-null contract needs no guard here
-    try (final var is = request.content().inputStream()) {
-      return is.readAllBytes();
+    // opened inside the guard: a content decoder starts reading as the stream is opened
+    try (final var content = request.content().inputStream()) {
+      return content.readAllBytes();
     } catch (final IOException e) {
+      closeAfterTheAnswer();
       throw new UncheckedIOException(e);
+    } catch (final RuntimeException | Error e) {
+      closeAfterTheAnswer();
+      throw e;
+    }
+  }
+
+  /// After its answer Helidon reads the rest of a body from where a failed read stopped, so
+  /// bytes inside the body can end it there and leave what follows to be parsed as a request.
+  /// Whatever answers this request therefore ends the connection: set at send time, the
+  /// header outlives the controller's 500, which clears the headers first, and reaches a
+  /// handler's own answer if it caught the failure. The header written here keeps the other
+  /// connection options a handler set, because they name fields a proxy must not forward
+  /// (RFC 9110 s7.6.1); `keep-alive` says the opposite and goes. `close` goes first: behind
+  /// an option with an unmatched quote Helidon would not read it as an option. Not on
+  /// HTTP/2, which frames each body apart, refuses a `Connection` header, and runs this hook
+  /// once the response counts as sent, where setting a header throws and the answer is lost.
+  private void closeAfterTheAnswer() {
+    if (request.prologue().protocolVersion().startsWith("1.")) {
+      response.beforeSend(() -> {
+        final var options = response.headers().values(HeaderNames.CONNECTION).stream()
+            .map(String::strip)
+            .collect(Collectors.toCollection(ArrayList::new));
+        options.removeIf(String::isEmpty);
+        options.removeIf("close"::equalsIgnoreCase);
+        options.removeIf("keep-alive"::equalsIgnoreCase);
+        options.addFirst("close");
+        response.header(HeaderNames.CONNECTION, String.join(", ", options));
+      });
     }
   }
 }

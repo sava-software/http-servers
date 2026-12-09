@@ -1073,6 +1073,72 @@ final class HelidonConformanceTest {
     }
   }
 
+  /// `HelidonRequest.closeAfterTheAnswer()` says why. Helidon fails the same way on a chunk
+  /// extension, which RFC 9112 s7.1.1 allows, so a well-formed request can reach this path.
+  /// A route that never reads the body is closed by Helidon itself, after its answer.
+  @Test
+  void aRequestCarriedInABodyThatFailsToParseIsNeverServed() throws Exception {
+    final var served = new java.util.concurrent.atomic.AtomicInteger();
+    final int port = serve(builder -> {
+      builder.nonBlockingQueryPost("/read", request ->
+          HttpResponse.response("text/plain", "read " + request.body().length));
+      builder.nonBlockingQueryPost("/caught", request -> {
+        try {
+          return HttpResponse.response("text/plain", "read " + request.body().length);
+        } catch (final RuntimeException e) {
+          return HttpResponse.response("text/plain", "caught").withHeader("Connection", "X-Local").withHeader("X-Local", "yes");
+        }
+      });
+      builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
+      builder.nonBlockingQueryHandler("/carried", request -> {
+        served.incrementAndGet();
+        return HttpResponse.response("text/plain", "carried");
+      });
+    });
+    final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    for (final String route : new String[]{"/read", "/caught", "/ignore"}) {
+      try (final var socket = new java.net.Socket("127.0.0.1", port)) {
+        socket.setSoTimeout(2_000);
+        final var out = socket.getOutputStream();
+        out.write(("POST " + route + " HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+            + "not-a-size\r\n0\r\n\r\n" + carried).getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        final var in = socket.getInputStream();
+        final var answer = readResponse(in);
+        assertNothingFollows(in, route + ": nothing after a body that failed to parse is served");
+        if (route.equals("/ignore")) {
+          assertEquals("ignored", rawBody(answer), answer);
+        } else if (route.equals("/caught")) {
+          assertEquals(200, rawStatus(answer), "the handler's own answer is the one sent: " + answer);
+          assertEquals("caught", rawBody(answer), "the handler's own answer is the one sent: " + answer);
+          assertEquals("close, X-Local", rawHeader(answer, "Connection"),
+              "the answer says the connection is closing and keeps the handler's option: " + answer);
+          assertEquals("yes", rawHeader(answer, "X-Local"), answer);
+        } else {
+          assertTrue(rawStatus(answer) >= 400, "a failed read the handler let through is an error: " + answer);
+          assertEquals("close", rawHeader(answer, "Connection"), "the answer says the connection is closing: " + answer);
+        }
+      }
+    }
+    assertEquals(0, served.get(), "the request carried in the body reaches no handler");
+  }
+
+  /// A reset counts as the end of the connection: the server closes with input it never
+  /// read, which a TCP stack may report that way.
+  private static void assertNothingFollows(final java.io.InputStream in, final String message) throws java.io.IOException {
+    final var stream = new java.io.PushbackInputStream(in, 1);
+    final int first;
+    try {
+      first = stream.read();
+    } catch (final java.net.SocketException reset) {
+      return;
+    }
+    if (first >= 0) {
+      stream.unread(first);
+      assertEquals(java.util.List.of(), responsesUntilClosed(stream), message);
+    }
+  }
+
   private static java.util.List<String> responsesUntilClosed(final java.io.InputStream in) throws java.io.IOException {
     final var responses = new java.util.ArrayList<String>();
     final var stream = new java.io.PushbackInputStream(in, 1);

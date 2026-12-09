@@ -216,7 +216,9 @@ and the connection ends after it. That covers the controller's own `400`, `404`,
 and a handler or cached response that answers without reading the body. On Helidon, an HTTP/1.1
 request with `Expect: 100-continue` and a body is answered `100 Continue` at once, before
 routing, and after an answer that keeps the connection its body is read whether or not a handler
-read it: an expectation does not spare a client the upload of a body the answer did not need.
+read it: an expectation does not spare a client the upload of a body the answer did not need. A
+request body Helidon cannot parse ends the HTTP/1.1 connection with its answer, whether that
+answer is the controller's or a handler's own.
 
 **Pipelining on Netty.** Netty serves one request per connection at a time and answers pipelined
 requests strictly in request order (RFC 9112 §9.3.2), whoever produces the answer: a handler, the
