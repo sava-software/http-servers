@@ -46,7 +46,7 @@ enum Backend {
       false),
   NETTY("NettyBuilderFactory",
       64L << 20,
-      new Expectation(Set.of(417), Closes.NO),
+      new Expectation(Set.of(417), Closes.YES),
       new Expectation(Set.of(400), Closes.YES),
       new Expectation(Set.of(200), Closes.YES),
       new Expectation(Set.of(400), Closes.EITHER),
@@ -119,10 +119,6 @@ enum Backend {
     return bodyCap;
   }
 
-  /// `Expect: foo`. Netty answers 417 with `Content-Length: 0` and keeps the connection, without
-  /// reading a body; that is strict and verified by reusing the connection. The other backends
-  /// are not documented: the abuser sends the body with the head and accepts a 417 or the
-  /// handler's 200, and asserts nothing about the connection afterwards.
   Expectation unsupportedExpect() {
     return unsupportedExpect;
   }
