@@ -1,5 +1,13 @@
 # Changelog
 
+## [25.4.6](https://github.com/sava-software/http-servers/compare/25.4.5...25.4.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* **helidon:** a request body that fails to parse ends the connection ([7df5906](https://github.com/sava-software/http-servers/commit/7df5906c86f0614caf1cd80b41d0651a419936bc))
+* **helidon:** the body of an Expect: 100-continue request is never served as a request ([56eef06](https://github.com/sava-software/http-servers/commit/56eef069d75c7b633ab2d732c85b872d3440caf7))
+
 ## [25.4.5](https://github.com/sava-software/http-servers/compare/25.4.4...25.4.5) (2026-12-09)
 
 
