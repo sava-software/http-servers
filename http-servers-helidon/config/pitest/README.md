@@ -43,13 +43,11 @@ the empty record is bound to the toolchain that observed it rather than
 reading as legacy-unbound.
 
 The suite runs `STRONGER,EXPERIMENTAL_NAKED_RECEIVER`. Helidon's
-`ServerResponse.status`/`header` and `WebServerConfig.Builder` are fluent, so
-`VoidMethodCallMutator` never fires on a header write or a listener setting;
+`ServerResponse.status`/`header` are fluent, so
+`VoidMethodCallMutator` never fires on a header write;
 `pitestMutatorTrial -PtrialMutators=EXPERIMENTAL_NAKED_RECEIVER` on 2026-09-12
 measured **13 generated, 13 killed by existing tests, 0 unkilled**
-(`NakedReceiverMutator` x13) — the dropped `Allow`, `Content-Type`, CORS and
-custom-header writes, the `status(...)` call, and the `shutdownGracePeriod` /
-`shutdownHook` listener settings are all expressible and all pinned.
+(`NakedReceiverMutator` x13).
 
 ### Behavioral clusters closed while seeding
 
@@ -106,6 +104,16 @@ custom-header writes, the `status(...)` call, and the `shutdownGracePeriod` /
   not a second bind attempt) and its `isRunning()` check
   (`startOnAnOccupiedPortThrows`: Helidon logs a bind failure and returns
   not-running, so dropping the check reports success on a dead server).
+
+- The expected body (2026-12-09). Oracle: RFC 9112 §6.3, a message that declares a length
+  carries that many body octets, and RFC 9110 §10.1.1 on answering before the body is read.
+  `HelidonServerBuilder` has Helidon invite an HTTP/1.1 request's body at once, and PIT
+  generates no mutant for that builder call: it is pinned by
+  `aRequestCarriedInAnExpectedBodyIsNeverServed`,
+  `aRequestCarriedInAChunkedExpectedBodyIsNeverServed` and
+  `aWithheldExpectedBodyIsInvitedBeforeTheAnswer` alone, its protocol name by
+  `http10RequestIsAnswered` (any other name leaves a second HTTP/1.1 selector and no `505`),
+  and `anExpectedBodyTheHandlerReadsIsDelivered` guards the route that reads its body.
 
 ### Audited timeouts (`dispatch-timeouts.csv`)
 

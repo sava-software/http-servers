@@ -3,6 +3,7 @@ package software.sava.http_servers.helidon;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.WebServerConfig;
 import io.helidon.webserver.http.Handler;
+import io.helidon.webserver.http1.Http1Config;
 import software.sava.http_servers.core.handlers.HandlerMap;
 import software.sava.http_servers.core.response.CachedResponse;
 import software.sava.http_servers.core.response.QueryHandler;
@@ -21,6 +22,15 @@ import java.util.concurrent.Executor;
 /// - `initRestServer` returns an unstarted `WebServerConfig.Builder`, not a server: a Helidon
 ///   `WebServer` cannot be restarted once stopped and its `start()` logs a bind failure instead
 ///   of throwing, so [HelidonHttpServer] builds the `WebServer` inside its own `start()`.
+/// - An HTTP/1.1 request with `Expect: 100-continue` and a body is answered `100 Continue` at
+///   once, before routing, where Helidon's default waits for a handler to ask for the body. Under
+///   that default a final answer sent before any `100` is taken to mean that no body is
+///   coming: the declared length is forgotten and whatever follows is parsed as the next
+///   request, so a body a client sent anyway to a route that never reads one would be served
+///   as a request. Invited at once, the body is always owed, and Helidon reads it as a body
+///   after any answer that keeps the connection. The price is that an expectation no longer
+///   spares a client the upload of a body the answer did not need, and that an answer which
+///   closes the connection cuts that upload off.
 final class HelidonServerBuilder extends BaseHttpServerBuilder<Handler, WebServerConfig.Builder> {
 
   @Override
@@ -30,7 +40,11 @@ final class HelidonServerBuilder extends BaseHttpServerBuilder<Handler, WebServe
         // stop() is immediate: the HttpServer contract promises no grace period
         .shutdownGracePeriod(Duration.ZERO)
         // the adapter owns the lifecycle; no backend registers a JVM shutdown hook
-        .shutdownHook(false);
+        .shutdownHook(false)
+        // named as the protocol Helidon discovers, so that this configuration replaces it:
+        // under any other name there are two HTTP/1.1 selectors, and an HTTP/1.0 request is
+        // closed unanswered where one selector answers it 505 (http10RequestIsAnswered)
+        .addProtocol(Http1Config.builder().name("http_1_1").continueImmediately(true).build());
     if (host != null && !host.isBlank()) {
       config.host(host);
     }

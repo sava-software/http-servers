@@ -958,6 +958,132 @@ final class HelidonConformanceTest {
     }
   }
 
+  /// The body an `Expect: 100-continue` request declares is never read as the next request.
+  /// Helidon by default takes a final answer sent before any `100 Continue` to mean that no
+  /// body is coming and parses what follows as a request, which behind a proxy that forwards
+  /// head and body as one message is request smuggling (`HelidonServerBuilder`).
+  @Test
+  void aRequestCarriedInAnExpectedBodyIsNeverServed() throws Exception {
+    final var served = new java.util.concurrent.atomic.AtomicInteger();
+    final int port = serve(builder -> {
+      builder.nonBlockingQueryHandler("/get", request -> HttpResponse.response("text/plain", "got"));
+      builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
+      builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
+      builder.nonBlockingQueryHandler("/carried", request -> {
+        served.incrementAndGet();
+        return HttpResponse.response("text/plain", "carried");
+      });
+    });
+    final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+    final var after = "GET /after HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    final String[][] cases = {{"GET /get", "200 got"}, {"POST /ignore", "200 ignored"}, {"POST /missing", "404"}};
+    for (final String[] expected : cases) {
+      try (final var socket = new java.net.Socket("127.0.0.1", port)) {
+        socket.setSoTimeout(2_000);
+        final var out = socket.getOutputStream();
+        out.write((expected[0] + " HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: " + carried.length()
+            + "\r\n\r\n" + carried + after).getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        final var responses = responsesUntilClosed(socket.getInputStream());
+        assertEquals(3, responses.size(), expected[0] + ": the interim answer, its own answer and the request behind it: " + responses);
+        assertEquals("100", responses.get(0), expected[0] + ": the body is invited before the answer: " + responses);
+        assertTrue(responses.get(1).startsWith(expected[1]), expected[0] + ": " + responses);
+        assertEquals("200 after", responses.get(2), expected[0] + ": the request behind the body is served: " + responses);
+      }
+    }
+    assertEquals(0, served.get(), "the request carried in an expected body reaches no handler");
+  }
+
+  @Test
+  void aRequestCarriedInAChunkedExpectedBodyIsNeverServed() throws Exception {
+    final var served = new java.util.concurrent.atomic.AtomicInteger();
+    final int port = serve(builder -> {
+      builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
+      builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
+      builder.nonBlockingQueryHandler("/carried", request -> {
+        served.incrementAndGet();
+        return HttpResponse.response("text/plain", "carried");
+      });
+    });
+    final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+    try (final var socket = new java.net.Socket("127.0.0.1", port)) {
+      socket.setSoTimeout(2_000);
+      final var out = socket.getOutputStream();
+      out.write(("POST /ignore HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nTransfer-Encoding: chunked\r\n\r\n"
+          + Integer.toHexString(carried.length()) + "\r\n" + carried + "\r\n0\r\n\r\n"
+          + "GET /after HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+      out.flush();
+      assertEquals(java.util.List.of("100", "200 ignored", "200 after"), responsesUntilClosed(socket.getInputStream()));
+    }
+    assertEquals(0, served.get(), "the request carried in an expected body reaches no handler");
+  }
+
+  /// A client that waits for the invitation has to get it: the server reads the declared body
+  /// after its answer either way, and would wait for one that such a client never sends.
+  @Test
+  void aWithheldExpectedBodyIsInvitedBeforeTheAnswer() throws Exception {
+    final var served = new java.util.concurrent.atomic.AtomicInteger();
+    final int port = serve(builder -> {
+      builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
+      builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
+      builder.nonBlockingQueryHandler("/carried", request -> {
+        served.incrementAndGet();
+        return HttpResponse.response("text/plain", "carried");
+      });
+    });
+    final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+    try (final var socket = new java.net.Socket("127.0.0.1", port)) {
+      socket.setSoTimeout(2_000);
+      final var out = socket.getOutputStream();
+      final var in = socket.getInputStream();
+      out.write(("POST /ignore HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: " + carried.length() + "\r\n\r\n")
+          .getBytes(StandardCharsets.US_ASCII));
+      out.flush();
+      final var interim = readResponse(in);
+      assertEquals(100, rawStatus(interim), "the body is invited before anything else: " + interim);
+      final var answer = readResponse(in);
+      assertEquals(200, rawStatus(answer), answer);
+      assertEquals("ignored", rawBody(answer), answer);
+
+      out.write((carried + "GET /after HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+      out.flush();
+      assertEquals(java.util.List.of("200 after"), responsesUntilClosed(in));
+    }
+    assertEquals(0, served.get(), "the request carried in an expected body reaches no handler");
+  }
+
+  @Test
+  void anExpectedBodyTheHandlerReadsIsDelivered() throws Exception {
+    final int port = serve(builder -> {
+      builder.nonBlockingQueryPost("/echo", request ->
+          HttpResponse.response("text/plain", new String(request.body(), StandardCharsets.UTF_8)));
+      builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
+    });
+    try (final var socket = new java.net.Socket("127.0.0.1", port)) {
+      socket.setSoTimeout(2_000);
+      final var out = socket.getOutputStream();
+      final var in = socket.getInputStream();
+      out.write("POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n"
+          .getBytes(StandardCharsets.US_ASCII));
+      out.flush();
+      assertEquals(100, rawStatus(readResponse(in)), "the body is invited before it is sent");
+      out.write("helloGET /after HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+      out.flush();
+      assertEquals(java.util.List.of("200 hello", "200 after"), responsesUntilClosed(in));
+    }
+  }
+
+  private static java.util.List<String> responsesUntilClosed(final java.io.InputStream in) throws java.io.IOException {
+    final var responses = new java.util.ArrayList<String>();
+    final var stream = new java.io.PushbackInputStream(in, 1);
+    for (int first; (first = stream.read()) >= 0; ) {
+      stream.unread(first);
+      final var response = readResponse(stream);
+      responses.add((rawStatus(response) + " " + rawBody(response)).strip());
+    }
+    return responses;
+  }
+
   /// Reads one response whose body is Content-Length delimited: the head up to its blank
   /// line, then exactly Content-Length bytes, returning without waiting for the connection
   /// to end.

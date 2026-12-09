@@ -213,7 +213,10 @@ closes. Persistence is decided from both sides — the request's keep-alive and 
 close directive — so a keep-alive request answered with `Connection: close` does not stay open.
 On Jetty, an answer written before the request body has fully arrived carries `Connection: close`,
 and the connection ends after it. That covers the controller's own `400`, `404`, `405` and `500`,
-and a handler or cached response that answers without reading the body.
+and a handler or cached response that answers without reading the body. On Helidon, an HTTP/1.1
+request with `Expect: 100-continue` and a body is answered `100 Continue` at once, before
+routing, and after an answer that keeps the connection its body is read whether or not a handler
+read it: an expectation does not spare a client the upload of a body the answer did not need.
 
 **Pipelining on Netty.** Netty serves one request per connection at a time and answers pipelined
 requests strictly in request order (RFC 9112 §9.3.2), whoever produces the answer: a handler, the

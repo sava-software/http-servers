@@ -27,10 +27,10 @@ hardening {
     targetClasses = listOf("software.sava.http_servers.helidon.*")
     excludedClasses = listOf("software.sava.http_servers.helidon.*Test*")
     targetTests = "software.sava.http_servers.helidon.*Test*"
-    // NAKED_RECEIVER: Helidon's ServerResponse.status/header and WebServerConfig.Builder are
-    // fluent (receiver-returning), so VoidMethodCallMutator never fires on a header write or a
-    // listener setting; this makes them expressible. Trial 2026-09-12: +13 mutants, all 13
-    // killed by existing tests (pitestMutatorTrial, recorded in config/pitest/README.md).
+    // NAKED_RECEIVER: Helidon's ServerResponse.status/header are fluent (receiver-returning),
+    // so VoidMethodCallMutator never fires on a header write; this makes them expressible.
+    // Trial 2026-09-12: +13 mutants, all 13 killed by existing tests (pitestMutatorTrial,
+    // recorded in config/pitest/README.md).
     mutators = "STRONGER,EXPERIMENTAL_NAKED_RECEIVER"
   }
 }
