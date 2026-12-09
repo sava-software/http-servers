@@ -117,7 +117,9 @@ says why). Complete certification means seven project
 receipts covering twelve suites with no `.running` sentinel. The fuzz campaign
 must record both its time budget and parallel-target limit and exercise all five
 registered targets: `formatPlaceholders`, `pathCanonicalizer`, `handlerUtil`,
-`svmVerify`, and `x402Payload`.
+`svmVerify`, and `x402Payload`. Only its owner consumes this repository's releases, so a
+release does not wait for `hardeningCertifyAll`: release, then certify, and a failure it
+finds gets a patch release (Jim, 2026-12-09).
 
 `http-servers-soak` sits outside these gates. It is an operational tool — a long-running target
 server and a load generator, run through `./http-servers-soak/soak.sh` (see the README's "Soak
