@@ -1,5 +1,18 @@
 # Changelog
 
+## [25.4.5](https://github.com/sava-software/http-servers/compare/25.4.4...25.4.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** adopt Solana BOM 25.30.66 ([4e31a5b](https://github.com/sava-software/http-servers/commit/4e31a5b8b623f8fefccfd7306560f287fc44bfb5))
+* **deps:** bump solanaBOMVersion to 25.30.62 for sava 25.13.4 and idl-clients-spl 25.20.0 ([374880d](https://github.com/sava-software/http-servers/commit/374880dbdac1aa70ba3e3bb5efbb47ebf9a75cd1))
+* **deps:** bump solanaBOMVersion to 25.30.63 for idl-clients-spl 25.20.1 ([35f74c5](https://github.com/sava-software/http-servers/commit/35f74c5f62c12b2f2aaa6a9a9995b3e1f4e562f3))
+* **deps:** bump solanaBOMVersion to 25.30.64 for bcprov-jdk18on 1.87 ([a4059f7](https://github.com/sava-software/http-servers/commit/a4059f77f9132ae9f468b0842c7ed47ca21f1fb5))
+* **deps:** bump solanaBOMVersion to 25.30.65 for Netty 4.2.21.Final ([d32e387](https://github.com/sava-software/http-servers/commit/d32e3870104007003493b629be211d47f37940de))
+* **deps:** bump solanaBOMVersion to 25.30.73 for Netty 4.2.22.Final and Jetty 12.1.16 ([0079e6c](https://github.com/sava-software/http-servers/commit/0079e6c26465bbf3c3a036977149349a176a3bc8))
+* **netty:** a refused expectation ends the connection ([58e8c47](https://github.com/sava-software/http-servers/commit/58e8c4725e3f2c72a545ed25a95bb4522a0a1374))
+
 ## [25.4.4](https://github.com/sava-software/http-servers/compare/25.4.3...25.4.4) (2026-11-10)
 
 
