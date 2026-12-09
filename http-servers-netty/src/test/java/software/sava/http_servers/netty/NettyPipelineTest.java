@@ -589,6 +589,52 @@ final class NettyPipelineTest {
     assertFalse(behind.isActive(), "a refused expectation ends the connection");
   }
 
+  /// Holds every outbound write until the test completes it.
+  private static final class HeldWrites extends ChannelOutboundHandlerAdapter {
+    private record Held(ChannelHandlerContext context, Object message, ChannelPromise promise) {
+    }
+
+    private final ArrayDeque<Held> held = new ArrayDeque<>();
+
+    @Override
+    public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise promise) {
+      held.add(new Held(ctx, msg, promise));
+    }
+
+    void completeAll() {
+      Held next;
+      while ((next = held.poll()) != null) {
+        next.context().write(next.message(), next.promise());
+        next.context().flush();
+      }
+    }
+  }
+
+  /// The barrier does not rest on the refusal's write completing at once, which it does on an
+  /// embedded channel and need not on a socket: with that write held pending, nothing behind
+  /// the refusal is forwarded — neither the request carried in its body nor one read later —
+  /// and the connection closes when the write completes.
+  @Test
+  void nothingBehindARefusalIsServedWhileItsWriteIsPending() {
+    final var transport = new HeldWrites();
+    final var routes = new Routes().nonBlockingPost("/b", ECHO).nonBlockingGet("/c", OK);
+    final var channel = pipeline(routes, Runnable::run, NettyServerBuilder.DEFAULT_MAX_CONTENT_LENGTH, transport);
+    final var carried = get("/c");
+    channel.writeInbound(ascii("POST /b HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: " + carried.length() + "\r\n\r\n" + carried));
+    assertFalse(transport.held.isEmpty(), "the refusal has been written and its write is pending");
+    assertTrue(channel.isActive(), "the connection is open until that write completes");
+    channel.writeInbound(ascii(get("/c")));
+    assertEquals(List.of(), routes.ran, "nothing behind a refusal is forwarded while its write is pending");
+
+    transport.completeAll();
+    final var wire = wire(channel);
+    assertTrue(wire.startsWith("http/1.1 417 expectation failed"), wire);
+    assertTrue(wire.contains("connection: close"), "the 417 says the connection is closing: " + wire);
+    assertEquals(1, count(wire, "http/1.1 "), "the refusal is the connection's last response: " + wire);
+    assertFalse(channel.isActive(), "the connection closes once the refusal is out");
+    assertEquals(List.of(), routes.ran, "and nothing behind it was ever served");
+  }
+
   /// The other reading of the bytes after a refused head: the client honours the refusal,
   /// sends no body and pipelines its next request. That request is not served either, since
   /// serving it is the reading that executes a body: the 417 is the connection's last response,

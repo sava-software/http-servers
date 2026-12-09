@@ -216,9 +216,10 @@ previews with the identical single-row candidate multiset, then
 
 - The expectation refusal (2026-12-09; it replaces the argument of 2026-09-13, whose defect,
   a codec reset reaching the codec late, has no site now that the codec is told nothing).
-  Oracle: RFC 9110 §10.1.1 for which requests are refused (an unsupported `Expect` is 417, an
-  `Expect: 100-continue` announcing a body over `maxContentLength` is 413, an `Expect` on
-  HTTP/1.0 is ignored), RFC 9112 §9.3.2 for the ordering, RFC 9112 §6.3 for what a message
+  Oracle: RFC 9110 §10.1.1 for the 417 on an unsupported `Expect` and for ignoring
+  `100-continue` on HTTP/1.0; Netty's `HttpObjectAggregator` contract for the 413 on an
+  `Expect: 100-continue` announcing a body over `maxContentLength` and for ignoring every
+  expectation on HTTP/1.0; RFC 9112 §9.3.2 for the ordering, RFC 9112 §6.3 for what a message
   with a declared length contains, and Netty's advisory GHSA-q5q7-jv2r-2vfm for the defect.
   The defect: the 417 kept the connection, and the body of the refused request, sent anyway,
   was read as the next request and served — `aRequestCarriedInARefusedBodyIsNeverServed`
@@ -231,6 +232,8 @@ previews with the identical single-row candidate multiset, then
   behind a request in flight: no handler, one 417 with `connection: close`, closed),
   `aRequestPipelinedBehindARefusalIsNeverServed` (the withheld body: 200, 417 framed and
   closing, the request behind it unserved, nothing logged),
+  `nothingBehindARefusalIsServedWhileItsWriteIsPending` (the refusal's write held as a real
+  channel can hold it: nothing forwarded meanwhile, closed when it completes),
   `aRefusedRequestFirstOnAConnectionIsAnsweredAndClosedAtOnce`,
   `aBodilessRefusedRequestIsAnsweredInOrderThenClosed` (no exception for a head that
   declares no body; it kills the `VoidMethodCallMutator` on `answer`'s `begin`, without which
