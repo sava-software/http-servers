@@ -17,16 +17,13 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 /// oversized request can cost: the body is never read, so a client still sending it may see
 /// the connection reset before it has read the `413`.
 ///
-/// Expectations are not refused here. Netty's aggregator answers an unsupported `Expect` with
-/// `417` and an `Expect: 100-continue` announcing a body over the limit with `413`, telling the
-/// codec as it does so that the refused body is not coming; behind the gate, that would reach
-/// the codec only at the refused request's turn, when the codec may stand on a later request's
-/// body, so the gate makes both refusals itself the moment a head is decoded, and no head it
-/// refuses ever arrives here. What this aggregator inherits is the `100 Continue` for an
-/// `Expect: 100-continue` within the limit, written when the gate forwards the head — in turn.
-/// A malformed head is exempt from that too: Netty would answer its expectation before its
-/// decode failure (a `100` ahead of the `400`, or a `417` in place of it, the request then
-/// never answered), whereas here its answer is what it would be with no expectation at all —
+/// Expectations are not refused here: [NettyRequestGate] makes both refusals itself, the `417`
+/// for an unsupported `Expect` and the `413` for an `Expect: 100-continue` announcing a body
+/// over the limit, and no head it refuses ever arrives here. What this aggregator inherits is
+/// the `100 Continue` for an `Expect: 100-continue` within the limit, written when the gate
+/// forwards the head — in turn. A malformed head is exempt from that too: Netty would answer
+/// its expectation before its decode failure (a `100` ahead of the `400`, or a `417` in place
+/// of it), whereas here its answer is what it would be with no expectation at all —
 /// the controller's `400`, or, when the malformed head also declares a body over the limit,
 /// this aggregator's `413` and close, which the inherited `decode` tests before it looks at
 /// the decoder result.

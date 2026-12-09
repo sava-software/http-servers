@@ -344,34 +344,8 @@ final class NettyPipelineTest {
     assertEquals(0, inbound.refCnt(), "the queued body must be released with the pipeline");
   }
 
-  /// The request's own `Connection: close` ends the connection after its response, whether
-  /// a handler answered it or the gate refused it: here the second request carries an
-  /// unsupported `Expect` and asks to close, so the 417 is the final response — written after
-  /// the first request's, framed with the close, then the close. Nothing behind it runs (the
-  /// body it sent regardless, read as a request line, included) and nothing is logged: no
-  /// party was left mid-request by that close.
-  @Test
-  void theRequestsCloseIsHonouredOnARefusal() {
-    final var executor = new ManualExecutor();
-    final var routes = new Routes().blockingGet("/a", OK).nonBlockingPost("/b", ECHO).nonBlockingGet("/c", OK);
-    final var channel = pipeline(routes, executor);
-    channel.writeInbound(ascii(get("/a")
-        + "POST /b HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi"
-        + get("/c")));
-    assertTrue(wire(channel).isEmpty(), "the 417 must wait behind the request in flight");
-
-    final var logs = controllerLogs(executor::runNext);
-    final var wire = wire(channel);
-    assertTrue(wire.startsWith("http/1.1 200 ok"), wire);
-    final int expectationFailed = wire.indexOf("http/1.1 417 expectation failed");
-    assertTrue(expectationFailed > 0, "the 417 follows the first response: " + wire);
-    assertTrue(wire.indexOf("connection: close", expectationFailed) > 0, "the 417 is framed with the requested close: " + wire);
-    assertFalse(channel.isActive(), "the request asked to close");
-    assertEquals(List.of("/a"), routes.ran, "the refused request never reaches a handler, and nothing follows a close");
-    assertTrue(logs.isEmpty(), "closing after a refusal leaves no one mid-request: " + logs.stream().map(LogRecord::getMessage).toList());
-  }
-
-  /// The handler-answered sibling: `Connection: close` on the request, a plain response.
+  /// The request's own `Connection: close` ends the connection after its response, here a
+  /// handler's plain one.
   @Test
   void theRequestsCloseIsHonouredOnAHandlerAnswer() {
     final var routes = new Routes().nonBlockingGet("/a", OK).nonBlockingGet("/b", OK);
@@ -554,11 +528,11 @@ final class NettyPipelineTest {
     }
   }
 
-  // ---- expectation refusals: decided where the codec stands, answered in turn ----
+  // ---- expectation refusals: answered in turn, and the connection's last response ----
 
-  /// Control for the cases below: three pipelined requests, the third's body split across two
-  /// reads with the first request held by its blocking route in between — every response in
-  /// order, the third handler given the whole of its body.
+  /// Three pipelined requests, the third's body split across two reads with the first request
+  /// held by its blocking route in between — every response in order, the third handler given
+  /// the whole of its body.
   @Test
   void pipelinedBodiesSplitAcrossReadsAreAnsweredInOrder() {
     final var executor = new ManualExecutor();
@@ -577,77 +551,69 @@ final class NettyPipelineTest {
     channel.finishAndReleaseAll();
   }
 
-  /// Refusing an expectation resets the codec (Netty's `HttpExpectationFailedEvent`: the
-  /// refused request's body is not expected, so what follows its head is read as the next
-  /// request line). That reset is right only while the codec still stands on the refused head;
-  /// delayed until the refusal's turn, it lands on whatever the codec has decoded since — here
-  /// the third request's body, whose tail then parses as a request line and is never answered.
-  /// So the refusal is decided the moment the head is decoded, and only its answer waits its
-  /// turn. The refused request here declares a body it never sends, which is what a client that
-  /// honours the refusal does.
+  /// A request refused over its `Expect` ends the connection, because nothing after its head
+  /// can be read safely: the server cannot know whether the body the head declared is coming.
+  /// Read as the next request, a body that was sent anyway is executed, which behind a proxy
+  /// that forwards head and body as one message is request smuggling (Netty's
+  /// GHSA-q5q7-jv2r-2vfm); read as a body, a request the client pipelined instead is swallowed.
+  /// Here the refused body is a well-formed request sent with its head, first on the
+  /// connection and behind a request in flight: it reaches no handler, the 417 says the
+  /// connection is closing, and it closes.
   @Test
-  void aRefusedExpectationLeavesTheNextRequestDecodable() {
+  void aRequestCarriedInARefusedBodyIsNeverServed() {
+    final var carried = get("/c");
+    final var refused = "POST /b HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: " + carried.length() + "\r\n\r\n";
+
+    final var alone = new Routes().nonBlockingPost("/b", ECHO).nonBlockingGet("/c", OK);
+    final var first = pipeline(alone, Runnable::run);
+    first.writeInbound(ascii(refused + carried));
+    final var answer = wire(first);
+    assertEquals(List.of(), alone.ran, "the request carried in the refused body reaches no handler: " + answer);
+    assertTrue(answer.startsWith("http/1.1 417 expectation failed"), answer);
+    assertTrue(answer.contains("connection: close"), "the 417 says the connection is closing: " + answer);
+    assertEquals(1, count(answer, "http/1.1 "), "the refusal is the connection's last response: " + answer);
+    assertFalse(first.isActive(), "a refused expectation ends the connection");
+
+    final var executor = new ManualExecutor();
+    final var queued = new Routes().blockingGet("/a", OK).nonBlockingPost("/b", ECHO).nonBlockingGet("/c", OK);
+    final var behind = pipeline(queued, executor);
+    behind.writeInbound(ascii(get("/a") + refused + carried));
+    assertTrue(wire(behind).isEmpty(), "the 417 waits behind the request in flight");
+    executor.runNext();
+    final var answers = wire(behind);
+    assertEquals(List.of("/a"), queued.ran, "the request carried in the refused body reaches no handler: " + answers);
+    final int refusal = answers.indexOf("http/1.1 417 expectation failed");
+    assertTrue(answers.startsWith("http/1.1 200 ok") && refusal > 0, "200 then 417, in request order: " + answers);
+    assertTrue(answers.indexOf("connection: close", refusal) > 0, "the 417 says the connection is closing: " + answers);
+    assertEquals(2, count(answers, "http/1.1 "), "the refusal is the connection's last response: " + answers);
+    assertFalse(behind.isActive(), "a refused expectation ends the connection");
+  }
+
+  /// The other reading of the bytes after a refused head: the client honours the refusal,
+  /// sends no body and pipelines its next request. That request is not served either, since
+  /// serving it is the reading that executes a body: the 417 is the connection's last response,
+  /// framed and closing, nothing is logged, and the client retries on a new connection.
+  @Test
+  void aRequestPipelinedBehindARefusalIsNeverServed() {
     final var executor = new ManualExecutor();
     final var routes = new Routes().blockingGet("/a", OK).nonBlockingPost("/b", ECHO).nonBlockingPost("/c", ECHO);
     final var channel = pipeline(routes, executor, 8);
     channel.writeInbound(ascii(get("/a")
         + "POST /b HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: 2\r\n\r\n"
-        + "POST /c HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\nab"));
+        + "POST /c HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\nabcd"));
     assertTrue(wire(channel).isEmpty(), "the 417 waits behind the request in flight");
-    executor.runNext();
-    final var before = wire(channel);
-    assertTrue(before.startsWith("http/1.1 200 ok"), before);
-    final int refused = before.indexOf("http/1.1 417 expectation failed");
-    assertTrue(refused > 0, "the 417 follows the first response: " + before);
-    assertTrue(before.indexOf("content-length: 0", refused) > 0, "the 417 is framed: " + before);
-    assertFalse(before.contains("connection: close"), "a refused expectation does not end the connection: " + before);
-    assertTrue(channel.isActive());
-    assertTrue(channel.config().isAutoRead(), "the third request's body is still owed");
 
-    channel.writeInbound(ascii("cd"));
-    final var after = wire(channel);
-    assertTrue(after.startsWith("http/1.1 200 ok"), "the third request is answered once its body is in: " + after);
-    assertTrue(after.endsWith("abcd"), "with the whole of its body: " + after);
-    assertEquals(List.of("/a", "/c"), routes.ran, "the refused request never reaches a handler");
-    assertTrue(channel.isActive());
-    channel.finishAndReleaseAll();
-  }
-
-  /// A client that sends the body of a refused request anyway — the shape the defect was
-  /// found with — gets Netty's own outcome, bounded and in step: the refusal tells the codec
-  /// the body is not coming, so those bytes are read as the next request line (`hiPOST /c`,
-  /// a method nothing routes, answered 405 like any other) and no handler ever sees them; the
-  /// refusal is paired with its own request and nothing else, nothing hangs, and the
-  /// connection goes on serving requests after it.
-  @Test
-  void aBodySentAfterAnUnsupportedExpectationIsReadAsTheNextRequest() {
-    final var executor = new ManualExecutor();
-    final var routes = new Routes().blockingGet("/a", OK).nonBlockingPost("/b", ECHO).nonBlockingPost("/c", ECHO);
-    final var channel = pipeline(routes, executor, 8);
-    channel.writeInbound(ascii(get("/a")
-        + "POST /b HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: 2\r\n\r\nhi"
-        + "POST /c HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\nab"));
-    assertTrue(wire(channel).isEmpty(), "the 417 waits behind the request in flight");
-    executor.runNext();
-    final var before = wire(channel);
-    assertTrue(before.startsWith("http/1.1 200 ok"), before);
-    final int refused = before.indexOf("http/1.1 417 expectation failed");
-    assertTrue(refused > 0, "the 417 follows the first response: " + before);
-    assertEquals(2, count(before, "http/1.1 "), "the two answered requests, and nothing else: " + before);
-    assertTrue(channel.isActive());
-
-    channel.writeInbound(ascii("cd"));
-    final var after = wire(channel);
-    assertTrue(after.startsWith("http/1.1 405 method not allowed"),
-        "the refused body is read as the next request line and answered as what it is: " + after);
-    assertEquals(List.of("/a"), routes.ran, "neither the refused request nor the line made of its body reaches a handler");
-    assertTrue(channel.isActive(), "the connection is in step and stays open");
-
-    channel.writeInbound(ascii(get("/a")));
-    executor.runNext();
-    assertTrue(wire(channel).startsWith("http/1.1 200 ok"), "the next request is served");
-    assertEquals(List.of("/a", "/a"), routes.ran);
-    channel.finishAndReleaseAll();
+    final var logs = controllerLogs(executor::runNext);
+    final var wire = wire(channel);
+    assertTrue(wire.startsWith("http/1.1 200 ok"), wire);
+    final int refused = wire.indexOf("http/1.1 417 expectation failed");
+    assertTrue(refused > 0, "the 417 follows the first response: " + wire);
+    assertTrue(wire.indexOf("content-length: 0", refused) > 0, "the 417 is framed: " + wire);
+    assertTrue(wire.indexOf("connection: close", refused) > 0, "the 417 says the connection is closing: " + wire);
+    assertEquals(2, count(wire, "http/1.1 "), "the refusal is the connection's last response: " + wire);
+    assertEquals(List.of("/a"), routes.ran, "neither the refused request nor the one behind it reaches a handler");
+    assertFalse(channel.isActive(), "a refused expectation ends the connection");
+    assertTrue(logs.isEmpty(), "a refused expectation is not a server failure: " + logs.stream().map(LogRecord::getMessage).toList());
   }
 
   /// The oversized sibling: `Expect: 100-continue` announcing a body past the limit is refused
@@ -682,27 +648,20 @@ final class NettyPipelineTest {
     assertTrue(logs.isEmpty(), "a refused expectation is not a server failure: " + logs.stream().map(LogRecord::getMessage).toList());
   }
 
-  /// A refused request that is first on its connection is answered at once — nothing is in
-  /// flight to wait for — and the connection goes on: reads stay on, no handler runs, and the
-  /// refusal is activity like any answer, so the idle timeout runs afresh from it.
+  /// A refused request that is first on its connection is answered at once, nothing being in
+  /// flight to wait for, and the connection is closed before the body its head declared can
+  /// arrive.
   @Test
-  void aRefusedRequestFirstOnAConnectionIsAnsweredAtOnce() {
-    final var clock = new FakeClock();
+  void aRefusedRequestFirstOnAConnectionIsAnsweredAndClosedAtOnce() {
     final var routes = new Routes().nonBlockingPost("/p", ECHO);
-    final var channel = pipeline(routes, Runnable::run, clock);
-    advance(channel, clock, IDLE_TIMEOUT_NANOS / 3);
+    final var channel = pipeline(routes, Runnable::run);
     channel.writeInbound(ascii("POST /p HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: 2\r\n\r\n"));
     final var wire = wire(channel);
     assertTrue(wire.startsWith("http/1.1 417 expectation failed"), wire);
     assertTrue(wire.contains("content-length: 0"), "the 417 is framed: " + wire);
-    assertFalse(wire.contains("connection:"), "a persistent HTTP/1.1 refusal needs no Connection header: " + wire);
-    assertTrue(channel.isActive(), "an unsupported expectation does not end the connection");
-    assertTrue(channel.config().isAutoRead(), "nothing is in flight once the refusal is out");
+    assertTrue(wire.contains("connection: close"), "the 417 says the connection is closing: " + wire);
+    assertFalse(channel.isActive(), "a refused expectation ends the connection");
     assertEquals(List.of(), routes.ran);
-    advance(channel, clock, IDLE_TIMEOUT_NANOS - 1);
-    assertTrue(channel.isActive(), "the refusal was activity: one tick short of a timeout after it the connection is open");
-    advance(channel, clock, 1);
-    assertFalse(channel.isActive(), "a full timeout after the refusal the connection is idle");
   }
 
   /// The oversized sibling, first on its connection: 413 with the close, at once.
@@ -719,11 +678,10 @@ final class NettyPipelineTest {
     assertEquals(List.of(), routes.ran);
   }
 
-  /// A refused request between two routed ones, with no body to declare: the empty last
-  /// content the codec emits with its head is the gate's to drop, the 417 takes its turn, and
-  /// the request behind it is served on the same connection.
+  /// The rule has no exception for a refused head that declares no body: it is answered in
+  /// its turn, and the connection closes with the request behind it unserved.
   @Test
-  void aBodilessRefusedRequestIsAnsweredInOrderAndTheConnectionContinues() {
+  void aBodilessRefusedRequestIsAnsweredInOrderThenClosed() {
     final var executor = new ManualExecutor();
     final var routes = new Routes().blockingGet("/a", OK).nonBlockingGet("/b", OK).nonBlockingGet("/c", OK);
     final var channel = pipeline(routes, executor);
@@ -732,20 +690,17 @@ final class NettyPipelineTest {
     executor.runNext();
     final var wire = wire(channel);
     final int refused = wire.indexOf("http/1.1 417 expectation failed");
-    assertTrue(wire.startsWith("http/1.1 200 ok") && refused > 0 && wire.indexOf("http/1.1 200 ok", refused) > 0,
-        "200, 417, 200 in request order: " + wire);
-    assertEquals(3, count(wire, "http/1.1 "), wire);
-    assertEquals(List.of("/a", "/c"), routes.ran, "the refused request never reaches a handler");
-    assertTrue(channel.isActive());
-    assertTrue(channel.config().isAutoRead());
-    channel.finishAndReleaseAll();
+    assertTrue(wire.startsWith("http/1.1 200 ok") && refused > 0, "200 then 417, in request order: " + wire);
+    assertTrue(wire.indexOf("connection: close", refused) > 0, "the 417 says the connection is closing: " + wire);
+    assertEquals(2, count(wire, "http/1.1 "), "the refusal is the connection's last response: " + wire);
+    assertEquals(List.of("/a"), routes.ran, "neither the refused request nor the one behind it reaches a handler");
+    assertFalse(channel.isActive(), "a refused expectation ends the connection");
   }
 
   /// Whatever the codec emits for a refused request after its head is the gate's to release,
   /// not to queue or forward: a body part handed over at the codec's seam while the refusal
-  /// still waits its turn drops to zero references there and then. (The codec, told of the
-  /// refusal, decodes nothing more of that request; the gate's ownership does not rest on
-  /// that.) The refusal and the request behind it are then answered in order.
+  /// still waits its turn drops to zero references there and then. The refusal is then
+  /// answered in its turn and the connection closed.
   @Test
   void theBodyPartsOfARefusedRequestAreReleased() {
     final var executor = new ManualExecutor();
@@ -755,17 +710,14 @@ final class NettyPipelineTest {
     final var part = new DefaultLastHttpContent(ascii("hi"));
     channel.pipeline().context(HttpServerCodec.class).fireChannelRead(part);
     assertEquals(0, part.refCnt(), "a body part of a refused request is released at once, not queued");
-    channel.writeInbound(ascii(get("/c")));
-    assertTrue(wire(channel).isEmpty(), "everything waits behind the request in flight");
+    assertTrue(wire(channel).isEmpty(), "the 417 waits behind the request in flight");
 
     executor.runNext();
     final var wire = wire(channel);
     final int refused = wire.indexOf("http/1.1 417 expectation failed");
-    assertTrue(wire.startsWith("http/1.1 200 ok") && refused > 0 && wire.indexOf("http/1.1 200 ok", refused) > 0,
-        "200, 417, 200 in request order: " + wire);
-    assertEquals(List.of("/a", "/c"), routes.ran);
-    assertTrue(channel.isActive());
-    channel.finishAndReleaseAll();
+    assertTrue(wire.startsWith("http/1.1 200 ok") && refused > 0, "200 then 417, in request order: " + wire);
+    assertEquals(List.of("/a"), routes.ran);
+    assertFalse(channel.isActive(), "a refused expectation ends the connection");
   }
 
   /// An `Expect` on an HTTP/1.0 request is ignored, never refused — RFC 9110 §10.1.1 has a
@@ -807,8 +759,8 @@ final class NettyPipelineTest {
 
   /// A head the codec could not parse is the controller's 400 and a close, whatever
   /// expectation it carried up to the failure: no 417 in place of the 400, and no 100 ahead of
-  /// it — Netty's aggregator would answer the expectation first (and, for a 417, leave the
-  /// request unanswered on an open connection). The gate's decoder-failure guard is also what
+  /// it — Netty's aggregator would answer the expectation first. The gate's decoder-failure
+  /// guard is also what
   /// keeps a `Content-Length` the codec refused to normalise — a non-numeric value, one past
   /// `long` — from being parsed by the gate at all (Netty guards that parse with a catch; the
   /// gate with the guard's place in its rule), so an `Expect: 100-continue` beside such a length
@@ -879,38 +831,6 @@ final class NettyPipelineTest {
     assertTrue(wire.contains("connection: close"), "the close is signalled on the 400, not implied by the codec's invented version: " + wire);
     assertFalse(channel.isActive(), "an unparsable request line closes the connection");
     assertEquals(List.of(), routes.ran);
-    assertTrue(logs.stream().noneMatch(r -> r.getLevel().intValue() >= Level.SEVERE.intValue()),
-        "an unparsable request is the client's failure, not the server's: " + logs.stream().map(LogRecord::getMessage).toList());
-  }
-
-  /// The same outcome reached through the refusal contract itself: a client that sends the
-  /// body of a refused request anyway has those bytes read as its next request line, and when
-  /// that line is unparsable the answer is the 400 and a signalled close — in turn: 200, 417
-  /// (no close: the refused request did not ask for one), then the 400 with
-  /// `Connection: close`, and the request pipelined behind the garbage is never answered.
-  @Test
-  void anUnparsableLineMadeOfARefusedBodyIsAnsweredAndClosed() {
-    final var executor = new ManualExecutor();
-    final var routes = new Routes().blockingGet("/a", OK).nonBlockingPost("/b", ECHO).nonBlockingGet("/c", OK);
-    final var channel = pipeline(routes, executor);
-    channel.writeInbound(ascii(get("/a")
-        + "POST /b HTTP/1.1\r\nHost: h\r\nExpect: foo\r\nContent-Length: 10\r\n\r\n"
-        + "nonsense\r\n"
-        + get("/c")));
-    assertTrue(wire(channel).isEmpty(), "everything waits behind the request in flight");
-
-    final var logs = controllerLogs(executor::runNext);
-    final var wire = wire(channel);
-    assertTrue(wire.startsWith("http/1.1 200 ok"), wire);
-    final int refused = wire.indexOf("http/1.1 417 expectation failed");
-    assertTrue(refused > 0, "the 417 follows the first response: " + wire);
-    final int badRequest = wire.indexOf("http/1.1 400 bad request", refused);
-    assertTrue(badRequest > 0, "the line made of the refused body is answered after the 417: " + wire);
-    assertEquals(3, count(wire, "http/1.1 "), "the request behind the garbage is never answered: " + wire);
-    assertFalse(wire.substring(0, badRequest).contains("connection: close"), "neither earlier response ends the connection: " + wire);
-    assertTrue(wire.indexOf("connection: close", badRequest) > 0, "the close is signalled on the 400: " + wire);
-    assertFalse(channel.isActive(), "an unparsable request line closes the connection");
-    assertEquals(List.of("/a"), routes.ran, "neither the refused request nor the line made of its body reaches a handler");
     assertTrue(logs.stream().noneMatch(r -> r.getLevel().intValue() >= Level.SEVERE.intValue()),
         "an unparsable request is the client's failure, not the server's: " + logs.stream().map(LogRecord::getMessage).toList());
   }

@@ -373,30 +373,6 @@ final class NettyCompressionTest {
   }
 
   @Test
-  void expectationRefusalsDoNotShiftTheFollowingRequestsNegotiation() throws Exception {
-    final var channel = pipeline(HttpResponse.response("application/json", BODY));
-    try {
-      channel.writeInbound(ascii("POST /body HTTP/1.1\r\nHost: h\r\nAccept-Encoding: gzip\r\n"
-          + "Expect: unsupported\r\nContent-Length: 8\r\n\r\n"
-          + request("") + request("Accept-Encoding: gzip\r\n")));
-      final var received = responses(channel);
-      assertEquals(3, received.size());
-      try {
-        assertEquals(417, received.getFirst().status().code());
-        assertEquals(0, received.getFirst().content().readableBytes());
-        assertNull(received.getFirst().headers().get(HttpHeaderNames.CONTENT_ENCODING));
-        assertNull(received.get(1).headers().get(HttpHeaderNames.CONTENT_ENCODING));
-        assertArrayEquals(BODY.getBytes(StandardCharsets.UTF_8), bytes(received.get(1)));
-        assertGzip(received.getLast(), BODY);
-      } finally {
-        received.forEach(FullHttpResponse::release);
-      }
-    } finally {
-      channel.finishAndReleaseAll();
-    }
-  }
-
-  @Test
   void anOversizedExpectationFollowsTheCompressedResponseThenCloses() throws Exception {
     final var channel = pipeline(HttpResponse.response("application/json", BODY));
     try {

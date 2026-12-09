@@ -137,8 +137,9 @@ previews with the identical single-row candidate multiset, then
   decoder-failure guard, both directions killed (never-null by
   `aMalformedHeadIsRefusedWith400WhateverItExpects` — a `100` ahead of the `400`;
   always-null by `anInterimResponseCompletesNothing` and `aContinueExpectationAtTheLimitIsInvited`);
-  that the gate refuses first is what the class comment records, and the reproduction
-  tests would fail if it stopped (the aggregator's own 417 would fire the reset late again).
+  that the gate refuses first is what the class comment records, and the refusal tests
+  fail if it stops (`theBodyPartsOfARefusedRequestAreReleased` for the 417,
+  `anOversizedContinueExpectationIsRefusedInOrderThenClosed` for the 413).
 - `ResponseUtil.emptyResponse` — the framed bodiless response (`Content-Length: 0`, RFC
   9112 §6.3) was built inline by the aggregator's `413` and the controller's pre-flight
   `200`, and would have been a third time by the gate's refusals; it is one site now, whose
@@ -213,44 +214,35 @@ previews with the identical single-row candidate multiset, then
 
 ### Killed by pinning rather than accepted
 
-- The expectation refusal (2026-09-13, the P2 review finding). Oracle: RFC 9110 §10.1.1
-  and Netty's own `HttpObjectAggregator` contract — an unsupported `Expect` is 417, an
+- The expectation refusal (2026-12-09; it replaces the argument of 2026-09-13, whose defect,
+  a codec reset reaching the codec late, has no site now that the codec is told nothing).
+  Oracle: RFC 9110 §10.1.1 for which requests are refused (an unsupported `Expect` is 417, an
   `Expect: 100-continue` announcing a body over `maxContentLength` is 413, an `Expect` on
-  HTTP/1.0 is ignored — plus RFC 9112 §9.3.2 for the ordering. The defect: refusing fires
-  `HttpExpectationFailedEvent`, on which `HttpObjectDecoder.userEventTriggered` resets a
-  decoder that is mid-body (`READ_FIXED_LENGTH_CONTENT`, `READ_VARIABLE_LENGTH_CONTENT`,
-  `READ_CHUNK_SIZE`); behind the gate the aggregator's refusal reached the codec at the
-  refused request's *turn*, when the codec could be mid-body of a later request, whose
-  tail was then parsed as a request line and never answered (the review's `EmbeddedChannel`
-  differential: three pipelined requests, the second refused, the third's body split across
-  reads; the same input without `Expect` served all three). The gate now decides the
-  refusal in `channelRead`, where the codec still stands on the head, fires the event
-  there and answers in turn. Pinned in process by
-  `aRefusedExpectationLeavesTheNextRequestDecodable` (the reproduction — 200, 417, 200
-  with the whole body — which failed against the old code with an empty wire after the
-  tail; it also kills the `NakedReceiverMutator` on `admit`'s `fireUserEventTriggered`,
-  since without the reset the codec reads the next request's first bytes as the refused
-  body), `aBodySentAfterAnUnsupportedExpectationIsReadAsTheNextRequest` (the review's
-  exact shape, body on the wire: Netty's own outcome — those bytes read as a request line
-  and answered 405, no handler run, the connection in step for the next request),
+  HTTP/1.0 is ignored), RFC 9112 §9.3.2 for the ordering, RFC 9112 §6.3 for what a message
+  with a declared length contains, and Netty's advisory GHSA-q5q7-jv2r-2vfm for the defect.
+  The defect: the 417 kept the connection, and the body of the refused request, sent anyway,
+  was read as the next request and served — `aRequestCarriedInARefusedBodyIsNeverServed`
+  failed against that code on Netty 4.2.21.Final with the carried `GET` answered `200` after
+  the 417. On 4.2.22.Final the same code failed the other way, swallowing a request pipelined
+  behind a refused head whose body the client withheld. A refusal now ends the connection
+  whatever follows its head, which is the one answer that does not depend on which of the
+  two the bytes are, and the gate fires no `HttpExpectationFailedEvent`. Pinned in process by
+  `aRequestCarriedInARefusedBodyIsNeverServed` (the carried request first on a connection and
+  behind a request in flight: no handler, one 417 with `connection: close`, closed),
+  `aRequestPipelinedBehindARefusalIsNeverServed` (the withheld body: 200, 417 framed and
+  closing, the request behind it unserved, nothing logged),
+  `aRefusedRequestFirstOnAConnectionIsAnsweredAndClosedAtOnce`,
+  `aBodilessRefusedRequestIsAnsweredInOrderThenClosed` (no exception for a head that
+  declares no body; it kills the `VoidMethodCallMutator` on `answer`'s `begin`, without which
+  the drain forwards what is queued behind the refusal),
   `anOversizedContinueExpectationIsRefusedInOrderThenClosed` (413 in turn with
   `Connection: close` and `Content-Length: 0`, no `100`, then closed, the queue released,
-  nothing logged), `aRefusedRequestFirstOnAConnectionIsAnsweredAtOnce` (417 with nothing
-  in flight, reads on, no `Connection` header, and the refusal is idle activity: open one
-  tick short of a timeout after it, closed at it — with the 413 cases this kills both
-  directions of `answer`'s close conditional and the `NakedReceiver` on its `closeAfter`),
-  `anOversizedContinueExpectationFirstOnAConnectionIsRefusedAndClosedAtOnce`,
-  `aBodilessRefusedRequestIsAnsweredInOrderAndTheConnectionContinues` (the codec's
-  `EMPTY_LAST_CONTENT` dropped; 200, 417, 200),
+  nothing logged), `anOversizedContinueExpectationFirstOnAConnectionIsRefusedAndClosedAtOnce`,
   `theBodyPartsOfARefusedRequestAreReleased` (a `DefaultLastHttpContent` handed over at
   the codec's seam while the refusal is still queued reads `refCnt` 0 at once: the
-  never-discard direction of `channelRead`'s guard is a defensive ownership invariant, not
-  a wire property — in production the only thing the codec can emit for a refused head is
-  its `EMPTY_LAST_CONTENT` singleton, whose release is a no-op and which the aggregator
-  would drop unseen with nothing in aggregation, so the synthetic part at the codec's
-  context is the deliberate seam, and a Netty upgrade should re-check that reachability
-  claim), `theRequestsCloseIsHonouredOnARefusal` (the request's close framed on the 417,
-  nothing logged), `anExpectationOnAnHttp10RequestIsIgnored`,
+  never-discard direction of `channelRead`'s guard is an ownership invariant, and the
+  synthetic part at the codec's context is the deliberate seam for it),
+  `anExpectationOnAnHttp10RequestIsIgnored`,
   `aContinueExpectationAtTheLimitIsInvited`, `aMalformedHeadIsRefusedWith400WhateverItExpects`
   (the gate's decoder-failure guard, a 417 in place of the 400; the aggregator's, a 100
   ahead of it; and — no mutant, but the guard's *place* in the rule — a `Content-Length`
@@ -261,24 +253,18 @@ previews with the identical single-row candidate multiset, then
   `aMalformedHeadAnnouncingAnOversizedBodyIsRefusedWith413WhateverItExpects` (the same
   malformed head over the limit is the aggregator's 413 and close with no `Expect`, `foo`
   and `100-continue` alike — what the contract promises is independence from the `Expect`,
-  not the 400 in every case); and over sockets by `pipelinedExpectationFailureKeepsRequestOrder`,
+  not the 400 in every case); and over sockets by `aRequestCarriedInARefusedBodyIsNeverServed`
+  (417 with `Content-Length: 0` and `Connection: close`, then the end of the stream and not a
+  second response), `pipelinedExpectationFailureKeepsRequestOrder`,
   `pipelinedOversizedRequestKeepsRequestOrder`, `expectContinueIsAnsweredBeforeTheBodyIsSent`
-  and, since the review of the fix, `aRefusedExpectationLeavesThePipelinedRequestBehindItDecodable`
-  (the reproduction shape end to end: a refusal with no close behind a blocking route and a
-  third request whose body is written in two halves — 200, 417 with `Content-Length: 0`
-  and no `Connection` header, 200 with the whole body — the shape the in-process
-  reproduction was observed to hang on, which over a socket would fail on the 2 s read
-  bound; not itself observed against the old design) and `anOversizedContinueExpectationIsRefusedAndClosed`
-  (the deliberate divergence from Netty's continue-path 413, which carries no `Connection`
-  header and keeps the connection: 413, `Content-Length: 0`, `Connection: close`, EOF).
+  and `anOversizedContinueExpectationIsRefusedAndClosed` (413, `Content-Length: 0`,
+  `Connection: close`, EOF).
   `forward`'s `Refusal` branch removed sends the marker down the pipeline, where nothing
-  accepts it and the request is never answered — every 417 case; `answer`'s `write` and
+  accepts it and the request is never answered — every refusal case; `answer`'s `write` and
   `flush` dropped leave the wire empty in process and the socket case on its 2 s bound.
 - The framing of a head the codec could not parse (2026-09-13, the review of the refusal
   fix). Oracle: RFC 9112 §9.6 — a server about to close sends `Connection: close` on its
-  final response. The defect predates the refusal fix but that fix made it a routine
-  outcome of a documented contract (a refused body sent anyway is read as a request line,
-  and an unparsable one is the 400 and a close): for a request line that never parsed the
+  final response. For a request line that never parsed the
   codec's stand-in is an invented `HTTP/1.0` head (`HttpRequestDecoder.createInvalidMessage`),
   `begin` took that as the request's version, and `HttpUtil.setKeepAlive` framed for
   HTTP/1.0 *removes* the `Connection: close` the controller's 400 carries — a
@@ -291,10 +277,8 @@ previews with the identical single-row candidate multiset, then
   directions of that conditional (`RemoveConditional` on `begin`): the real-version
   direction by `anUnparsableRequestLineIsRefusedWith400AndAnExplicitClose` (`nonsense`,
   then a request behind it: one 400 with `connection: close`, closed, nothing logged —
-  which failed against the fix before the review, the header absent) and
-  `anUnparsableLineMadeOfARefusedBodyIsAnsweredAndClosed` (the same shape reached through
-  the refusal contract: 200, 417 without a close, 400 with it, the request behind the
-  garbage never answered); the always-HTTP/1.1 direction by `http10PersistsOnlyOnRequest`
+  which failed against the fix before the review, the header absent); the always-HTTP/1.1
+  direction by `http10PersistsOnlyOnRequest`
   (an HTTP/1.0 close stays implicit, an HTTP/1.0 keep-alive stays acknowledged).
 - The idle timeout (2026-09-13). The oracle is split, because the two reference
   backends do not agree past the first case. *A silent connection between requests is
@@ -365,9 +349,8 @@ previews with the identical single-row candidate multiset, then
   `theNextRequestWaitsForTheFinalResponse` (one release per completion, reads paused
   exactly while a received request waits), `anInterimResponseCompletesNothing` (a
   `100` neither completes nor closes, even on a request that asked to close),
-  `aBodyStillArrivingIsReadOn`, `theRequestsCloseIsHonouredOnARefusal` (the 417 waits
-  its turn and honours the request's close) and
-  `anOversizedRequestIsRefusedInOrderThenClosed`.
+  `aBodyStillArrivingIsReadOn`, `aRequestPipelinedBehindARefusalIsNeverServed` (the 417
+  waits its turn) and `anOversizedRequestIsRefusedInOrderThenClosed`.
 - Persistence from both sides (§9.6), the 2026-09-12 P2 fix: `keepAlive =
   request keep-alive && !response Connection: close`, framed by `HttpUtil.setKeepAlive`
   in `NettyRequestGate.write` (for the request's version, or HTTP/1.1 for a head the codec
@@ -386,10 +369,8 @@ previews with the identical single-row candidate multiset, then
   socket), `anOversizedRequestIsRefusedInOrderThenClosed` and
   `oversizedBodiesAreRefusedWith413`. The `Expect: 100-continue` refusal is no longer
   its sibling here: the gate's `413` (above) carries the same headers and close.
-- `ResponseUtil.closeAfter`'s `Connection: close` (one site shared by the malformed
-  400, the 500 `invoke` writes for a handler's `Error`, the `exceptionCaught` 500 and
-  both 413s): `malformedRequestsAreRefusedAndClosed`,
-  `errorEscapingANonBlockingHandlerIsAnsweredAndLogged` and the 413 cases above all
+- `ResponseUtil.closeAfter`'s `Connection: close`: `malformedRequestsAreRefusedAndClosed`,
+  `errorEscapingANonBlockingHandlerIsAnsweredAndLogged` and the refusal cases above all
   read to EOF, and `aFailureThatIsNotAClientLeavingIsStillAnswered` asserts the close
   on `exceptionCaught`'s own 500.
 - `NettyController.exceptionCaught`'s client-abort branch, and the client reset it used to

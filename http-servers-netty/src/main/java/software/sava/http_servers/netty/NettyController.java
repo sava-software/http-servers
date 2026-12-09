@@ -40,8 +40,8 @@ import static java.lang.System.Logger.Level.ERROR;
 ///   request order — by [NettyRequestGate] when `Expect: 100-continue` announced it, by
 ///   [NettyRequestAggregator] otherwise — before this controller sees the request, and the
 ///   connection is then closed; the other backends have no such limit. An `Expect` the server
-///   does not support is answered 417 by the gate, in request order, and the connection
-///   stays open.
+///   does not support is answered 417 by the gate, in request order, and the connection is
+///   then closed as well.
 /// - A request the codec cannot parse arrives with a failed decoder result and is answered
 ///   400 (`"Malformed request."`) before the connection is closed — the other servers refuse
 ///   such requests in their own layer.

@@ -246,10 +246,8 @@ awaiting its response nor making progress for 30 s — measured on an injected c
 of its last decoded read and its last completed response, so a stalled request body is idle and a
 request awaiting its handler never is — closed by the gate's own scheduled check), and refuses
 expectations itself — an unsupported `Expect` with `417`, an `Expect: 100-continue` announcing a
-body over the limit with `413` and a close — the moment the codec hands over the head, answering
-in request order: a refusal resets the codec (Netty's `HttpExpectationFailedEvent`), which is
-right only while the codec still stands on that head, so the decision cannot wait for the
-request's turn even though its answer does. The aggregator keeps the `100 Continue` and the
+body over the limit with `413` — answering in request order and closing after either: nothing
+after a refused head is read as a request (`NettyRequestGate` says why). The aggregator keeps the `100 Continue` and the
 oversized-body `413`, both ordered behind the gate by construction, and no `IdleStateHandler` or
 `netty-handler` dependency is needed. Gzip negotiation uses `NettyContentCompressor`
 before the gate, so the final-response promise covers every compressed write and trailer.

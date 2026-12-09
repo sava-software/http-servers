@@ -217,16 +217,13 @@ and a handler or cached response that answers without reading the body.
 
 **Pipelining on Netty.** Netty serves one request per connection at a time and answers pipelined
 requests strictly in request order (RFC 9112 §9.3.2), whoever produces the answer: a handler, the
-controller's own `400`/`404`/`405`/`500`, the codec's `100 Continue` and `413`, or the `417` and
+controller's own `400`/`404`/`405`/`500`, the aggregator's `100 Continue` and `413`, or the `417` and
 `413` with which an expectation is refused. A refusal waits its turn behind the request in
-flight exactly as a routed answer does, so a client never pairs it with the wrong request — but
-it is *decided* the moment the request head is decoded, because refusing an expectation tells the
-codec that the refused body is not coming and what follows the head is the next request line,
-and that is only true of the request the codec is standing on. While a fully received request
-awaits its response the connection is not read, which stalls a client that pipelines without
-reading answers instead of buffering it without bound. A request's own `Connection: close` is
-honoured whether a handler answered it or it was refused, and nothing pipelined behind a closing
-response is processed (§9.6).
+flight exactly as a routed answer does, so a client never pairs it with the wrong request, and
+it is the connection's last response. While a fully received request awaits its response the
+connection is not read, which stalls a client that pipelines without reading answers instead of
+buffering it without bound. A request's own `Connection: close` is honoured, and nothing
+pipelined behind a closing response is processed (§9.6).
 
 **Request-body size on Netty.** Netty aggregates a request body up to 64 MiB, a bound the other
 backends do not impose. A body declared or received past that limit is answered `413` in request
@@ -235,10 +232,10 @@ is never read, so a client still sending it may see the connection reset before 
 `413`. That includes a request announcing the oversized body with `Expect: 100-continue`, which
 is refused the same way before any of the body is read — a 100-continue client may send it
 without waiting, and it is never read either way. An `Expect` the server does not support is
-answered `417` in request order, with `Content-Length: 0`, and the connection stays open; a
-client that sends the body of a refused request anyway has those bytes read as its next request
-line, which is Netty's own outcome: an unroutable line is answered as such, an unparsable one
-with `400`, `Connection: close` and the close itself. A malformed request head is `400` whatever
+answered `417` in request order, with `Connection: close` and `Content-Length: 0`, and the
+connection is then closed as well: the server cannot tell whether the body the refused head
+declared is coming, so it reads nothing after that head, neither as a body nor as a request, and
+a request pipelined behind a refusal has to be sent again on a new connection. A malformed request head is `400` whatever
 `Expect` it carried (or the `413` and close its declared length would earn it without one), and an
 `Expect` on an `HTTP/1.0` request is ignored (RFC 9110 §10.1.1). Put the Netty backend behind a
 proxy if you need a different limit; the other backends stream the body with no aggregation cap.

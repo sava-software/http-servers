@@ -64,8 +64,8 @@ final class ResponseUtil {
     return response(statusCode, APPLICATION_JSON, Map.of(), json.getBytes(StandardCharsets.UTF_8), null);
   }
 
-  /// A response with no body, framed `Content-Length: 0` so a client on a persistent connection
-  /// can delimit it (RFC 9112 §6.3): the pre-flight `200`, the gate's `417` and both `413`s.
+  /// A response with no body, framed `Content-Length: 0` so a client can delimit it
+  /// (RFC 9112 §6.3).
   static FullHttpResponse emptyResponse(final HttpResponseStatus status) {
     final var response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status, Unpooled.EMPTY_BUFFER);
     HttpUtil.setContentLength(response, 0);
