@@ -32,13 +32,3 @@ F5FEBA84EB26C56457B2CF819E31AB27445478DB Infinispan <infinispan-maven@infinispan
 6ED2B93D4C6575C4AB7E489059CF86E8D2B64647 Oracle ogho_mc_grp <ogho_mc_grp@oracle.com> (oci-java-sdk-bom): no publisher source found
 B30F9BE9DFC171F76F9160E55E3BA16420525DB2 Aleksandar Seovic's coherence-bom signer, a 2013 rsa2048 key (keys.openpgp.org carries its extension to 2027-09-25, keyserver.ubuntu.com's copy still shows it expired in 2022): no publisher source found
 48B086A7D843CFA258E83286928FBF39003C0425 Spring Builds (JAR Signing) <builds@springframework.org>: no publisher fingerprint found for Micrometer (micrometer-bom)
-
-# Keys that must not vouch for new releases: revoked keys, expired keys, DSA-1024 keys (about
-# 80 bits of security, whoever still signs with them) and retired release managers' keys that
-# signed old releases in the graph. A new version under any of them is a reason to stop.
-1BD97A6A154E7810EE0BC832E2F38302C8075E3D Gradle Inc. publishing key, revoked 2026-08-08 as superseded (gradle.org/keys); signed foojay-resolver 1.0.0 while active
-2E3A1AFFE42B5F53AF19F780BCF4173966770193 expired key
-C8D37E9675158FF5B29B6D6452FC3551DA8DC57E Oracle Maven Release Key 3, expired 2026-10-01; signed ojdbc-bom 23.26.1.0.0 while active (gradle/gradle trusts it for com.mysql only)
-44FBDBBC1A00FE414F1C1873586654072EAD6677 DSA-1024 key
-517B94F8D0A46317A28D8AB30DA8A5EC02D11EAD DSA-1024 key
-694621A7227D8D5289699830ABE9F3126BB741C1 release-manager key of an old release
