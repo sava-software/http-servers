@@ -148,7 +148,7 @@ keeps none, and an empty, armed timeouts file stays empty.
   match inside `perpage=`): use `indexOfParam`, not `query.indexOf`, here and in
   `http-servers-sava`'s `handlers.HandlerUtil`.
 - **netty.** The suite's fixtures bound every `HttpClient` request and raw socket at 2 s,
-  where the JDK and Helidon suites use 10 s, and the records depend on it: at 10 s a dropped
+  and the records depend on it: at 10 s a dropped
   response write is detected by PIT's watchdog as `TIMED_OUT`, not by an assertion
   (`http-servers-netty/config/pitest/README.md`, "Fixture bound"). Do not restore the 10 s
   convention without re-auditing the timeouts file, and run `-PnoMutationHistory` before any
