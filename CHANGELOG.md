@@ -1,5 +1,12 @@
 # Changelog
 
+## [25.4.7](https://github.com/sava-software/http-servers/compare/25.4.6...25.4.7) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump solanaBOMVersion to 25.30.76 for idl-clients 25.21.0 ([6882de9](https://github.com/sava-software/http-servers/commit/6882de9e867c4a042e1102ccfacf44ff676708b4))
+
 ## [25.4.6](https://github.com/sava-software/http-servers/compare/25.4.5...25.4.6) (2026-12-09)
 
 
