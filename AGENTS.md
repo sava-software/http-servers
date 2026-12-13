@@ -113,21 +113,17 @@ recommendations `recommendModuleVersions` prints rest on that unverified metadat
 The local release checklist owns `hardeningCertifyAll`,
 the explicit `fuzzAll` campaign and `./gradlew -PdependencyAudit checkModuleDirectivesScope`,
 the module-directive scope check that `check` and CI no longer run (`settings.gradle.kts`
-says why). Complete certification means seven project
-receipts covering twelve suites with no `.running` sentinel. The fuzz campaign
-must record both its time budget and parallel-target limit and exercise all five
-registered targets: `formatPlaceholders`, `pathCanonicalizer`, `handlerUtil`,
-`svmVerify`, and `x402Payload`. Only its owner consumes this repository's releases, so a
+says why). The fuzz campaign runs `fuzzAll -PmaxFuzzTime=500 -PmaxParallelFuzzTargets=3` and
+records both. Only its owner consumes this repository's releases, so a
 release does not wait for `hardeningCertifyAll`: release, then certify, and a failure it
 finds gets a patch release (Jim, 2026-12-09).
 
 `http-servers-soak` sits outside these gates. It is an operational tool — a long-running target
 server and a load generator, run through `./http-servers-soak/soak.sh` (see the README's "Soak
 testing") — with no unit oracle to mutate against, for the same reason a load generator is never
-a PIT target. It applies no `hardening` plugin, registers no suite, is not published, and is not
-one of the seven receipts above. A run's `summary.md` is an operational record, not a
-certification input; a defect it exposes is fixed and pinned in the owning backend's dispatch
-suite, never in the harness.
+a PIT target. It applies no `hardening` plugin, registers no suite, and is not published. A
+run's `summary.md` is an operational record, not a certification input; a defect it exposes is
+fixed and pinned in the owning backend's dispatch suite, never in the harness.
 
 Nothing checks the block between the `hardening-template` markers above against the
 installed plugin. On every sava-build upgrade, re-take it whole from

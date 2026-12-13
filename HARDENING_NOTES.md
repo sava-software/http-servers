@@ -72,30 +72,12 @@ edges the ratchet cannot see.
   the `process` member was retired with its method; the jdk suite's
   `config/pitest/README.md` carries the argument.
 - **`HttpServer` gained `stop()` on 2026-08-07, and that was a product fix, not
-  a records fix.** The interface had exactly one method, `start()`, and no
-  production code anywhere could shut a server down: consumers could not release
-  a port, restart on config change, or embed a server in a test without leaking,
-  and the demo's `Entrypoint` sleeps forever because nothing else could be done
-  with the handle. Every backend already wrapped something stoppable (Jetty
-  `Server.stop()`, jdk `stop(int)`, java-http `Closeable`); the abstraction just
-  never surfaced it. `HttpServer` now declares `stop()` and extends
-  `AutoCloseable` with `close()` delegating to it. Populations moved +1 in core
-  `server` (40), jdk `dispatch` (54), jetty `dispatch` (73) and fusionauth
-  `dispatch` (56) — every newcomer killed, no accepted row added. The lesson
-  worth keeping: an audited-timeout row that keeps resisting classification is
-  worth reading as a *missing capability* before it is read as a labelling
-  problem.
-- **The 21.5.25 bump reset every quiet-run counter because the captured
-  evidence inputs changed.** Certification printed `timeout-retirement stash
-  predates fresh-only evidence bound to current inputs` for all five suites
-  carrying a timeouts file. sava-build 21.5.30 makes the durable rule explicit:
-  a plugin fingerprint change alone does not reset retirement evidence when
-  semantics are unchanged; captured PIT-input changes do, and an unmodeled
-  semantic change requires a timeout-quiet format bump. This adoption changes
-  PIT and ArcMutate Base, so its fresh certification is the new evidence
-  boundary; a version-number-only bump resets the counters as well, since the
-  pin lives in `settings.gradle.kts`, one of every suite's recorded source
-  inputs.
+  a records fix.** The lesson worth keeping: an audited-timeout row that keeps
+  resisting classification is worth reading as a *missing capability* before it
+  is read as a labelling problem.
+- **Any edit of the sava-build pin in `settings.gradle.kts` resets every suite's
+  quiet-run counters,** since that file is one of every suite's recorded source
+  inputs; sava-build's HARDENING.md says what else does.
 - **No mixed timeout keys — and the bar for one is higher than it looks.**
   21.5.25 says a key that mixes liveness and finite causes cannot be an honest
   certifying row. That applies only when two or more siblings *actually time
