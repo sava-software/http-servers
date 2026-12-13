@@ -14,7 +14,7 @@ shared `software.sava.build` Gradle plugin (same plugin family as the `sava` rep
 surfaces additionally carry PIT mutation suites and Jazzer fuzz harnesses, configured through
 the `hardening {}` block in each module's `build.gradle.kts`.
 
-Every dependency is verified against `gradle/verification-metadata.xml`, the signatures and
+Every dependency, a sources jar aside, is verified against `gradle/verification-metadata.xml`, the signatures and
 checksums policy sava-build's `verificationPolicy` task guards as part of `check`; the rules and
 the update procedure are sava-build's README, "Verifying sava artifacts". Check a dependency or
 policy change with `./gradlew --no-configuration-cache check resolveVerificationTools`, then with
