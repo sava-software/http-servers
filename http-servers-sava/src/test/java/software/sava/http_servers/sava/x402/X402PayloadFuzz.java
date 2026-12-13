@@ -26,7 +26,7 @@ public final class X402PayloadFuzz {
   private static final Resource RESOURCE =
       new Resource("https://example.com/protected", "fuzz resource", "application/json");
 
-  private static final X402Gate GATE = new X402Gate(
+  static final X402Gate GATE = new X402Gate(
       request -> HttpResponse.EMPTY,
       SvmExactVerifyFuzz.REQUIREMENTS,
       RESOURCE,

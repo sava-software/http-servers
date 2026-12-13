@@ -11,6 +11,7 @@ import software.sava.core.tx.TransactionSkeleton;
 import software.sava.idl.clients.spl.associated_token.gen.AssociatedTokenPDAs;
 import software.sava.idl.clients.spl.token.gen.TokenProgram;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -107,6 +108,31 @@ final class SvmExactVerifierTest {
     ixs.add(memo("invoice-123"));
     final var resp = VERIFIER.verify(requirements("invoice-123"), serialize(ixs));
     assertTrue(resp.isValid(), () -> "got: " + resp.invalidReason());
+  }
+
+  private static byte[] fuzzSeed(final String name) throws IOException {
+    final var path = "/fuzz/svmVerify/" + name;
+    try (final var in = SvmExactVerifierTest.class.getResourceAsStream(path)) {
+      assertNotNull(in, path);
+      return in.readAllBytes();
+    }
+  }
+
+  /// [SvmExactVerifyFuzz] passes on a rejection too, so its seed replay cannot tell a seed
+  /// the verifier accepts from one it has come to refuse, and its checks on an accepted
+  /// payment run only from a seed that still verifies.
+  @Test
+  void fuzzSeedTransferVerifiesAsValid() throws IOException {
+    final var resp = VERIFIER.verify(SvmExactVerifyFuzz.REQUIREMENTS, fuzzSeed("valid_transfer"));
+    assertTrue(resp.isValid(), () -> "got: " + resp.invalidReason());
+    assertEquals(AUTHORITY, resp.payer());
+  }
+
+  @Test
+  void fuzzSeedTransferWithMemoVerifiesAsValid() throws IOException {
+    final var resp = VERIFIER.verify(SvmExactVerifyFuzz.MEMO_REQUIREMENTS, fuzzSeed("valid_transfer_memo"));
+    assertTrue(resp.isValid(), () -> "got: " + resp.invalidReason());
+    assertEquals(AUTHORITY, resp.payer());
   }
 
   @Test

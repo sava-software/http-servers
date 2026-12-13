@@ -12,6 +12,7 @@ import software.sava.idl.clients.spl.associated_token.gen.AssociatedTokenPDAs;
 import software.sava.idl.clients.spl.compute_budget.gen.ComputeBudgetProgram;
 import software.sava.idl.clients.spl.token.gen.TokenProgram;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -154,6 +155,23 @@ final class X402GateTest {
     final var settlement = SettlementResponse.parse(systems.comodal.jsoniter.JsonIterator.parse(settlementJson));
     assertTrue(settlement.success());
     assertEquals(AUTHORITY, settlement.payer());
+  }
+
+  /// [X402PayloadFuzz] takes a 402 as readily as the protected response, so its seed replay
+  /// cannot tell whether `valid_payment` still reaches the success path it is in the corpus
+  /// for.
+  @Test
+  void fuzzSeedPaymentIsServed() throws IOException {
+    final var path = "/fuzz/x402Payload/valid_payment";
+    final byte[] seed;
+    try (final var in = X402GateTest.class.getResourceAsStream(path)) {
+      assertNotNull(in, path);
+      seed = in.readAllBytes();
+    }
+    final var header = Base64.getEncoder().encodeToString(seed);
+    final var resp = X402PayloadFuzz.GATE.httpResponse(new FakeRequest("/resource", null, header));
+    assertEquals(200, resp.statusCode());
+    assertNotNull(resp.headers().get(X402.PAYMENT_RESPONSE_HEADER));
   }
 
   @Test
