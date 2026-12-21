@@ -58,20 +58,20 @@
          <trusted-key id="F3FF33E96F18AA62DD580F9651FBF517CE6D6B80" group="gradle" name="gradle"/>
          <trusted-key id="F5FEBA84EB26C56457B2CF819E31AB27445478DB" group="org.infinispan" name="infinispan-bom" version="16.3.1"/>
          <trusted-key id="F6A991654E702159FA9D613312D92BE9BC1771B4">
-            <trusting group="io.helidon" version="4.5.7"/>
-            <trusting group="io.helidon.builder" version="4.5.7"/>
-            <trusting group="io.helidon.common" version="4.5.7"/>
-            <trusting group="io.helidon.common.concurrency" version="4.5.7"/>
-            <trusting group="io.helidon.common.features" version="4.5.7"/>
-            <trusting group="io.helidon.config" version="4.5.7"/>
-            <trusting group="io.helidon.http" version="4.5.7"/>
-            <trusting group="io.helidon.http.encoding" version="4.5.7"/>
-            <trusting group="io.helidon.http.media" version="4.5.7"/>
-            <trusting group="io.helidon.logging" version="4.5.7"/>
-            <trusting group="io.helidon.metadata" version="4.5.7"/>
-            <trusting group="io.helidon.metrics" version="4.5.7"/>
-            <trusting group="io.helidon.service" version="4.5.7"/>
-            <trusting group="io.helidon.webserver" version="4.5.7"/>
+            <trusting group="io.helidon" version="4.5.8"/>
+            <trusting group="io.helidon.builder" version="4.5.8"/>
+            <trusting group="io.helidon.common" version="4.5.8"/>
+            <trusting group="io.helidon.common.concurrency" version="4.5.8"/>
+            <trusting group="io.helidon.common.features" version="4.5.8"/>
+            <trusting group="io.helidon.config" version="4.5.8"/>
+            <trusting group="io.helidon.http" version="4.5.8"/>
+            <trusting group="io.helidon.http.encoding" version="4.5.8"/>
+            <trusting group="io.helidon.http.media" version="4.5.8"/>
+            <trusting group="io.helidon.logging" version="4.5.8"/>
+            <trusting group="io.helidon.metadata" version="4.5.8"/>
+            <trusting group="io.helidon.metrics" version="4.5.8"/>
+            <trusting group="io.helidon.service" version="4.5.8"/>
+            <trusting group="io.helidon.webserver" version="4.5.8"/>
          </trusted-key>
          <trusted-key id="FF6E2C001948C5F2F38B0CC385911F425EC61B51">
             <trusting group="org.apiguardian"/>

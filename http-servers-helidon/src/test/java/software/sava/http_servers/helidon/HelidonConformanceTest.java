@@ -47,7 +47,9 @@ final class HelidonConformanceTest {
     return start(builder);
   }
 
-  private static java.net.http.HttpResponse<String> get(final HttpClient client, final int port, final String pathAndQuery)
+  private static java.net.http.HttpResponse<String> get(final HttpClient client,
+                                                        final int port,
+                                                        final String pathAndQuery)
       throws Exception {
     return client.send(
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + pathAndQuery))
@@ -62,13 +64,15 @@ final class HelidonConformanceTest {
   void rawQueryStringReachesTheHandler() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/q", request ->
-            HttpResponse.response("text/plain", String.valueOf(request.query()))));
+            HttpResponse.response("text/plain", String.valueOf(request.query()))
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       final var encoded = get(client, port, "/q?keys=a%26b&x=1");
       assertEquals(200, encoded.statusCode());
       assertEquals("keys=a%26b&x=1", encoded.body(),
-          "percent-encoded delimiters must reach the handler undecoded");
+          "percent-encoded delimiters must reach the handler undecoded"
+      );
 
       final var absent = get(client, port, "/q");
       assertEquals("null", absent.body(), "a request without a query must yield null");
@@ -79,8 +83,9 @@ final class HelidonConformanceTest {
   void throwingBlockingHandlerAnswers500() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/boom", request -> {
-          throw new IllegalStateException("handler bug");
-        }));
+              throw new IllegalStateException("handler bug");
+            }
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       assertEquals(500, get(client, port, "/boom").statusCode());
@@ -91,8 +96,9 @@ final class HelidonConformanceTest {
   void throwingNonBlockingHandlerAnswers500() throws Exception {
     final int port = serve(builder ->
         builder.nonBlockingQueryHandler("/boom", request -> {
-          throw new IllegalStateException("handler bug");
-        }));
+              throw new IllegalStateException("handler bug");
+            }
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       assertEquals(500, get(client, port, "/boom").statusCode());
@@ -104,7 +110,8 @@ final class HelidonConformanceTest {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/pay", request ->
             HttpResponse.json(402, "{\"error\":\"payment required\"}")
-                .withHeader("X-Payment-Response", "settlement-abc")));
+                .withHeader("X-Payment-Response", "settlement-abc")
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       final var response = get(client, port, "/pay");
@@ -132,7 +139,8 @@ final class HelidonConformanceTest {
       assertEquals("application/json", response.headers().firstValue("Content-Type").orElse(null));
       assertEquals(String.valueOf(cached.length),
           response.headers().firstValue("Content-Length").orElse(null),
-          "responses must carry an explicit Content-Length");
+          "responses must carry an explicit Content-Length"
+      );
       assertArrayEquals(cached, response.body());
     }
   }
@@ -141,7 +149,8 @@ final class HelidonConformanceTest {
   void headerLookupIsCaseInsensitive() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/h", request ->
-            HttpResponse.response("text/plain", String.valueOf(request.header("X-Payment")))));
+            HttpResponse.response("text/plain", String.valueOf(request.header("X-Payment")))
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       final var response = client.send(
@@ -160,14 +169,17 @@ final class HelidonConformanceTest {
   void queryHandlerPathsMatchExactly() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/echo", request ->
-            HttpResponse.response("text/plain", "echo")));
+            HttpResponse.response("text/plain", "echo")
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       assertEquals(200, get(client, port, "/echo").statusCode());
       assertEquals(200, get(client, port, "/echo/").statusCode(),
-          "the builder registers the trailing-slash alias");
+          "the builder registers the trailing-slash alias"
+      );
       assertEquals(404, get(client, port, "/echo/sub").statusCode(),
-          "query-handler paths must not prefix-match");
+          "query-handler paths must not prefix-match"
+      );
       assertEquals(404, get(client, port, "/echoes").statusCode());
       assertEquals(404, get(client, port, "/nowhere").statusCode());
     }
@@ -177,7 +189,8 @@ final class HelidonConformanceTest {
   void pathHandlersMatchByPrefix() throws Exception {
     final int port = serve(builder ->
         builder.blockingPathHandler("/files/", request ->
-            HttpResponse.response("text/plain", request.path())));
+            HttpResponse.response("text/plain", request.path())
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       final var nested = get(client, port, "/files/a/b");
@@ -201,16 +214,20 @@ final class HelidonConformanceTest {
               .header("Access-Control-Request-Method", "POST")
               .header("Access-Control-Request-Headers", "X-Payment")
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(200, preflight.statusCode());
       assertEquals("https://app.example",
           preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null),
-          "the pre-flight must reflect the origin");
+          "the pre-flight must reflect the origin"
+      );
       assertEquals("POST",
           preflight.headers().firstValue("Access-Control-Allow-Methods").orElse(null),
-          "browsers reject a pre-flight without Allow-Methods");
+          "browsers reject a pre-flight without Allow-Methods"
+      );
       assertEquals("X-Payment",
-          preflight.headers().firstValue("Access-Control-Allow-Headers").orElse(null));
+          preflight.headers().firstValue("Access-Control-Allow-Headers").orElse(null)
+      );
     }
   }
 
@@ -230,14 +247,18 @@ final class HelidonConformanceTest {
               .header("Origin", "https://app.example")
               .header("Access-Control-Request-Method", "POST")
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(200, preflight.statusCode(), "a pre-flight naming no request headers is still a pre-flight");
       assertEquals("https://app.example",
-          preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+          preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null)
+      );
       assertEquals("POST",
-          preflight.headers().firstValue("Access-Control-Allow-Methods").orElse(null));
+          preflight.headers().firstValue("Access-Control-Allow-Methods").orElse(null)
+      );
       assertTrue(preflight.headers().firstValue("Access-Control-Allow-Headers").isEmpty(),
-          "nothing was requested, so nothing is allowed back");
+          "nothing was requested, so nothing is allowed back"
+      );
     }
   }
 
@@ -253,11 +274,13 @@ final class HelidonConformanceTest {
               .header("Origin", "https://app.example")
               .GET()
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(200, response.statusCode());
       assertEquals("ok", response.body());
       assertEquals("https://app.example",
-          response.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+          response.headers().firstValue("Access-Control-Allow-Origin").orElse(null)
+      );
     }
   }
 
@@ -265,7 +288,8 @@ final class HelidonConformanceTest {
   void nonBlockingPostRoundTrip() throws Exception {
     final int port = serve(builder ->
         builder.nonBlockingQueryPost("/np", request ->
-            HttpResponse.response("text/plain", new String(request.body(), StandardCharsets.UTF_8))));
+            HttpResponse.response("text/plain", new String(request.body(), StandardCharsets.UTF_8))
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       final var response = client.send(
@@ -320,7 +344,8 @@ final class HelidonConformanceTest {
               .header("Access-Control-Request-Method", "GET")
               .GET()
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(200, response.statusCode());
       assertEquals("body", response.body(), "a GET with pre-flight headers is a normal request");
     }
@@ -338,9 +363,11 @@ final class HelidonConformanceTest {
               .header("Origin", "https://app.example")
               .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(405, response.statusCode(),
-          "OPTIONS without Access-Control-Request-Method is not a pre-flight");
+          "OPTIONS without Access-Control-Request-Method is not a pre-flight"
+      );
     }
   }
 
@@ -356,16 +383,21 @@ final class HelidonConformanceTest {
               .header("Access-Control-Request-Method", "GET")
               .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(405, response.statusCode(),
           "an OPTIONS naming a method but carrying no Origin is not a cross-origin pre-flight: it "
-              + "routes as the OPTIONS it is, which no handler answers, instead of reaching the GET handler");
+              + "routes as the OPTIONS it is, which no handler answers, instead of reaching the GET handler"
+      );
       assertEquals("GET", response.headers().firstValue("Allow").orElse(null),
-          "the ordinary 405 names the methods the path does serve");
+          "the ordinary 405 names the methods the path does serve"
+      );
       assertTrue(response.headers().firstValue("Access-Control-Allow-Origin").isEmpty(),
-          "nothing to reflect without an Origin");
+          "nothing to reflect without an Origin"
+      );
       assertTrue(response.headers().firstValue("Access-Control-Allow-Methods").isEmpty(),
-          "Allow-Methods is a pre-flight answer, and this was none");
+          "Allow-Methods is a pre-flight answer, and this was none"
+      );
     }
   }
 
@@ -376,9 +408,11 @@ final class HelidonConformanceTest {
 
     // raw, so the blank header is known to be on the wire: a client library may drop it
     final var response = rawExchange(port, "OPTIONS /simple HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: \r\n"
-        + "Access-Control-Request-Method: GET\r\nConnection: close\r\n\r\n").response();
+        + "Access-Control-Request-Method: GET\r\nConnection: close\r\n\r\n"
+    ).response();
     assertEquals(405, rawStatus(response),
-        "a blank Origin names no origin, so the request is no more a pre-flight than one without the header: " + response);
+        "a blank Origin names no origin, so the request is no more a pre-flight than one without the header: " + response
+    );
     assertEquals("GET", rawHeader(response, "Allow"), response);
     assertNull(rawHeader(response, "Access-Control-Allow-Origin"), response);
     assertNull(rawHeader(response, "Access-Control-Allow-Methods"), response);
@@ -389,22 +423,27 @@ final class HelidonConformanceTest {
     // the handler echoes the raw header, so the pin sees the blank arrive rather than vanish
     final int port = serve(builder ->
         builder.blockingQueryHandler("/simple", request ->
-            HttpResponse.response("text/plain", String.valueOf(request.header("Origin")))));
+            HttpResponse.response("text/plain", String.valueOf(request.header("Origin")))
+        ));
 
     final var response = rawExchange(port,
-        "GET /simple HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: \r\nConnection: close\r\n\r\n").response();
+        "GET /simple HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: \r\nConnection: close\r\n\r\n"
+    ).response();
     assertEquals(200, rawStatus(response), response);
     assertEquals("", rawBody(response).strip(),
-        "the blank header reached the handler as a blank value, not as an absent one: " + response);
+        "the blank header reached the handler as a blank value, not as an absent one: " + response
+    );
     assertNull(rawHeader(response, "Access-Control-Allow-Origin"),
-        "a blank Origin names no origin, so there is nothing to reflect: the same reading as the pre-flight rule: " + response);
+        "a blank Origin names no origin, so there is nothing to reflect: the same reading as the pre-flight rule: " + response
+    );
   }
 
   @Test
   void bodyOnAGetRequestIsEmptyNotNull() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/len", request ->
-            HttpResponse.response("text/plain", String.valueOf(request.body().length))));
+            HttpResponse.response("text/plain", String.valueOf(request.body().length))
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       assertEquals("0", get(client, port, "/len").body());
@@ -418,9 +457,11 @@ final class HelidonConformanceTest {
 
     // raw, so the blank header is known to be on the wire: a client library may drop it
     final var response = rawExchange(port, "OPTIONS /simple HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://app.example\r\n"
-        + "Access-Control-Request-Method: \r\nConnection: close\r\n\r\n").response();
+        + "Access-Control-Request-Method: \r\nConnection: close\r\n\r\n"
+    ).response();
     assertEquals(405, rawStatus(response),
-        "a blank Access-Control-Request-Method names no method, so the request is not a pre-flight: " + response);
+        "a blank Access-Control-Request-Method names no method, so the request is not a pre-flight: " + response
+    );
     assertEquals("GET", rawHeader(response, "Allow"), response);
     assertNull(rawHeader(response, "Access-Control-Allow-Methods"), response);
   }
@@ -436,7 +477,8 @@ final class HelidonConformanceTest {
       // Access-Control-Allow-Methods is only meaningful on a pre-flight response
       assertTrue(
           get(client, port, "/g").headers().firstValue("Access-Control-Allow-Methods").isEmpty(),
-          "a simple GET must not advertise allowed methods");
+          "a simple GET must not advertise allowed methods"
+      );
 
       final var post = client.send(
           HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/p"))
@@ -444,13 +486,16 @@ final class HelidonConformanceTest {
               .header("Origin", "https://app.example")
               .POST(HttpRequest.BodyPublishers.ofString("x"))
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertTrue(
           post.headers().firstValue("Access-Control-Allow-Methods").isEmpty(),
-          "a simple POST must not advertise allowed methods");
+          "a simple POST must not advertise allowed methods"
+      );
       assertEquals("https://app.example",
           post.headers().firstValue("Access-Control-Allow-Origin").orElse(null),
-          "the origin is still reflected on simple requests");
+          "the origin is still reflected on simple requests"
+      );
     }
   }
 
@@ -486,17 +531,20 @@ final class HelidonConformanceTest {
   void throwingHandlerFailureIsLogged() throws Throwable {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/boom-logged", request -> {
-          throw new IllegalStateException("handler bug");
-        }));
+              throw new IllegalStateException("handler bug");
+            }
+        ));
 
     final var logs = recordLogs(HelidonController.class.getName(), () -> {
-      try (final var client = HttpClient.newHttpClient()) {
-        assertEquals(500, get(client, port, "/boom-logged").statusCode());
-      }
-    });
+          try (final var client = HttpClient.newHttpClient()) {
+            assertEquals(500, get(client, port, "/boom-logged").statusCode());
+          }
+        }
+    );
     assertTrue(
         logs.stream().anyMatch(r -> r.getThrown() instanceof IllegalStateException),
-        "the handler failure must be logged, not swallowed");
+        "the handler failure must be logged, not swallowed"
+    );
   }
 
   /// Helidon emits neither a `Server` nor an `X-Powered-By` header (measured on 4.5.4:
@@ -514,11 +562,14 @@ final class HelidonConformanceTest {
       final var response = get(client, port, "/plain");
       assertEquals(200, response.statusCode());
       assertTrue(response.headers().firstValue("Date").isPresent(),
-          "Helidon emits Date on every response, so the absences below mean absence");
+          "Helidon emits Date on every response, so the absences below mean absence"
+      );
       assertTrue(response.headers().firstValue("Server").isEmpty(),
-          "no Server header is emitted");
+          "no Server header is emitted"
+      );
       assertTrue(response.headers().firstValue("X-Powered-By").isEmpty(),
-          "no X-Powered-By header is emitted");
+          "no X-Powered-By header is emitted"
+      );
     }
   }
 
@@ -538,7 +589,8 @@ final class HelidonConformanceTest {
               .timeout(Duration.ofSeconds(10))
               .method("DELETE", HttpRequest.BodyPublishers.noBody())
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(405, wrongMethod.statusCode());
       assertEquals("application/json", wrongMethod.headers().firstValue("Content-Type").orElse(null));
       assertTrue(wrongMethod.body().contains("msg"), wrongMethod.body());
@@ -549,7 +601,8 @@ final class HelidonConformanceTest {
               .header("Origin", "https://app.example")
               .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(405, failed.statusCode());
     }
     // Helidon does not canonicalize before routing, so unlike Jetty the ambiguous-path 400
@@ -562,7 +615,8 @@ final class HelidonConformanceTest {
     // an extension method Helidon has no constant for reaches the controller through the
     // catch-all route (not a method whitelist), so it is a 405 with Allow, never a 501
     final var unknownMethod = rawExchange(port,
-        "PROPFIND /simple HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").response();
+        "PROPFIND /simple HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+    ).response();
     assertEquals(405, rawStatus(unknownMethod), unknownMethod);
     assertEquals("GET", rawHeader(unknownMethod, "Allow"), unknownMethod);
     assertEquals("application/json", rawHeader(unknownMethod, "Content-Type"), unknownMethod);
@@ -574,8 +628,9 @@ final class HelidonConformanceTest {
   void handlerFailureAnswersJson() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/boom", request -> {
-          throw new IllegalStateException("handler bug");
-        }));
+              throw new IllegalStateException("handler bug");
+            }
+        ));
 
     try (final var client = HttpClient.newHttpClient()) {
       final var response = get(client, port, "/boom");
@@ -598,32 +653,39 @@ final class HelidonConformanceTest {
     final var cached = new AssertionError("cached response bug");
     final int port = serve(builder -> {
       builder.blockingQueryHandler("/blocking", request -> {
-        throw blocking;
-      });
+            throw blocking;
+          }
+      );
       builder.nonBlockingQueryHandler("/non-blocking", request -> {
-        throw nonBlocking;
-      });
+            throw nonBlocking;
+          }
+      );
       builder.cachedQueryHandler("/cached", () -> {
-        throw cached;
-      });
+            throw cached;
+          }
+      );
     });
 
     final var logs = recordLogs(HelidonController.class.getName(), () -> {
-      try (final var client = HttpClient.newHttpClient()) {
-        for (final var target : new String[]{"/blocking", "/non-blocking", "/cached"}) {
-          final var response = get(client, port, target);
-          assertEquals(500, response.statusCode(), target + " -> " + response.body());
-          assertEquals("application/json", response.headers().firstValue("Content-Type").orElse(null),
-              target + " must get the controller's JSON 500, not Helidon's own: " + response.body());
-          assertTrue(response.body().contains("\"msg\": \"Failed to process request.\""),
-              target + " -> " + response.body());
+          try (final var client = HttpClient.newHttpClient()) {
+            for (final var target : new String[]{"/blocking", "/non-blocking", "/cached"}) {
+              final var response = get(client, port, target);
+              assertEquals(500, response.statusCode(), target + " -> " + response.body());
+              assertEquals("application/json", response.headers().firstValue("Content-Type").orElse(null),
+                  target + " must get the controller's JSON 500, not Helidon's own: " + response.body()
+              );
+              assertTrue(response.body().contains("\"msg\": \"Failed to process request.\""),
+                  target + " -> " + response.body()
+              );
+            }
+          }
         }
-      }
-    });
+    );
     for (final var error : java.util.List.of(blocking, nonBlocking, cached)) {
       assertTrue(logs.stream().anyMatch(record ->
               record.getThrown() == error && java.util.logging.Level.SEVERE.equals(record.getLevel())),
-          "the Error must be logged at ERROR, not swallowed: " + error.getMessage());
+          "the Error must be logged at ERROR, not swallowed: " + error.getMessage()
+      );
     }
   }
 
@@ -664,7 +726,8 @@ final class HelidonConformanceTest {
 
   private static String raw(final int port, final String method, final String requestTarget) throws Exception {
     return rawExchange(port,
-        method + ' ' + requestTarget + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").response();
+        method + ' ' + requestTarget + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+    ).response();
   }
 
   private static int rawStatus(final String response) {
@@ -704,9 +767,11 @@ final class HelidonConformanceTest {
   private static void assertBodylessFraming(final String response, final String expectedContentLength) {
     assertEquals(expectedContentLength, rawHeader(response, "Content-Length"), response);
     org.junit.jupiter.api.Assertions.assertNull(rawHeader(response, "Transfer-Encoding"),
-        "a bodyless status must never be chunked: " + response);
+        "a bodyless status must never be chunked: " + response
+    );
     assertEquals("text/plain", rawHeader(response, "Content-Type"),
-        "a bodyless status keeps its declared content type: " + response);
+        "a bodyless status keeps its declared content type: " + response
+    );
     assertEquals("", rawBody(response), response);
   }
 
@@ -766,23 +831,27 @@ final class HelidonConformanceTest {
     final var resolved = rawGet(port, "/files/../echo");
     assertEquals(200, rawStatus(resolved), resolved);
     assertTrue(resolved.contains("QH"),
-        "dot segments must resolve to the canonical target before routing: " + resolved);
+        "dot segments must resolve to the canonical target before routing: " + resolved
+    );
 
     final var decoded = rawGet(port, "/%65cho");
     assertEquals(200, rawStatus(decoded), decoded);
     assertTrue(decoded.contains("QH"),
-        "benign escapes must decode before routing: " + decoded);
+        "benign escapes must decode before routing: " + decoded
+    );
   }
 
   @Test
   void handlerSeesTheRawPath() throws Exception {
     final int port = serve(builder ->
         builder.blockingPathHandler("/files/", request ->
-            HttpResponse.response("text/plain", "PH:" + request.path())));
+            HttpResponse.response("text/plain", "PH:" + request.path())
+        ));
     final var response = rawGet(port, "/files/%61bc");
     assertEquals(200, rawStatus(response), response);
     assertTrue(response.contains("PH:/files/%61bc"),
-        "canonicalization decides routing only; the handler-visible path stays raw: " + response);
+        "canonicalization decides routing only; the handler-visible path stays raw: " + response
+    );
   }
 
   /// 205 rides along with the cross-backend 204/304 pair: it is in Helidon's no-entity set
@@ -794,11 +863,14 @@ final class HelidonConformanceTest {
   void noContentAndNotModifiedCrossTheWireWithoutABody() throws Exception {
     final int port = serve(builder -> {
       builder.blockingQueryHandler("/gone", request ->
-          HttpResponse.response(204, "text/plain", new byte[0]));
+          HttpResponse.response(204, "text/plain", new byte[0])
+      );
       builder.blockingQueryHandler("/reset", request ->
-          HttpResponse.response(205, "text/plain", new byte[0]));
+          HttpResponse.response(205, "text/plain", new byte[0])
+      );
       builder.blockingQueryHandler("/same", request ->
-          HttpResponse.response(304, "text/plain", new byte[0]));
+          HttpResponse.response(304, "text/plain", new byte[0])
+      );
     });
     try (final var client = HttpClient.newHttpClient()) {
       final var noContent = get(client, port, "/gone");
@@ -831,11 +903,14 @@ final class HelidonConformanceTest {
   void bodylessStatusesDropAnAttachedBody() throws Exception {
     final int port = serve(builder -> {
       builder.blockingQueryHandler("/gone", request ->
-          HttpResponse.response(204, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8)));
+          HttpResponse.response(204, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8))
+      );
       builder.blockingQueryHandler("/reset", request ->
-          HttpResponse.response(205, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8)));
+          HttpResponse.response(205, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8))
+      );
       builder.blockingQueryHandler("/same", request ->
-          HttpResponse.response(304, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8)));
+          HttpResponse.response(304, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8))
+      );
     });
     final var statuses = java.util.Map.of("/gone", 204, "/reset", 205, "/same", 304);
     for (final var entry : statuses.entrySet()) {
@@ -849,7 +924,8 @@ final class HelidonConformanceTest {
   void largeBodyRoundTrips() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryPost("/big", request ->
-            HttpResponse.response("application/octet-stream", request.body())));
+            HttpResponse.response("application/octet-stream", request.body())
+        ));
     final byte[] payload = new byte[512 * 1024];
     for (int i = 0; i < payload.length; ++i) {
       payload[i] = (byte) (i * 31);
@@ -860,7 +936,8 @@ final class HelidonConformanceTest {
               .timeout(Duration.ofSeconds(10))
               .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
               .build(),
-          BodyHandlers.ofByteArray());
+          BodyHandlers.ofByteArray()
+      );
       assertEquals(200, response.statusCode());
       assertArrayEquals(payload, response.body(), "the body must round-trip byte-identical");
     }
@@ -881,7 +958,8 @@ final class HelidonConformanceTest {
               .timeout(Duration.ofSeconds(10))
               .method("HEAD", HttpRequest.BodyPublishers.noBody())
               .build(),
-          BodyHandlers.ofString());
+          BodyHandlers.ofString()
+      );
       assertEquals(405, response.statusCode(), "HEAD is not derived from GET; routing is explicit");
       assertEquals("GET", response.headers().firstValue("Allow").orElse(null));
     }
@@ -889,7 +967,8 @@ final class HelidonConformanceTest {
     assertEquals(405, rawStatus(raw), raw);
     assertEquals("GET", rawHeader(raw, "Allow"), raw);
     assertEquals("application/json", rawHeader(raw, "Content-Type"),
-        "the bodyless answer keeps the type the GET form declares: " + raw);
+        "the bodyless answer keeps the type the GET form declares: " + raw
+    );
     // the recorded choice HelidonController documents: an empty send is framed as 0, not as
     // the 34 bytes the matching GET would declare
     assertEquals("0", rawHeader(raw, "Content-Length"), raw);
@@ -942,7 +1021,8 @@ final class HelidonConformanceTest {
   void handlerConnectionCloseIsHonoured() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/bye", request ->
-            HttpResponse.response("text/plain", "bye").withHeader("Connection", "close")));
+            HttpResponse.response("text/plain", "bye").withHeader("Connection", "close")
+        ));
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
       socket.setSoTimeout(2_000);
       final var out = socket.getOutputStream();
@@ -953,7 +1033,8 @@ final class HelidonConformanceTest {
       assertEquals(200, rawStatus(response), response);
       assertEquals("bye", rawBody(response), response);
       assertTrue("close".equalsIgnoreCase(rawHeader(response, "Connection")),
-          "the handler's Connection: close must reach the wire: " + response);
+          "the handler's Connection: close must reach the wire: " + response
+      );
       assertEquals(-1, in.read(), "the server must close after the handler's Connection: close");
     }
   }
@@ -970,9 +1051,10 @@ final class HelidonConformanceTest {
       builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
       builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
       builder.nonBlockingQueryHandler("/carried", request -> {
-        served.incrementAndGet();
-        return HttpResponse.response("text/plain", "carried");
-      });
+            served.incrementAndGet();
+            return HttpResponse.response("text/plain", "carried");
+          }
+      );
     });
     final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
     final var after = "GET /after HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
@@ -1001,9 +1083,10 @@ final class HelidonConformanceTest {
       builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
       builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
       builder.nonBlockingQueryHandler("/carried", request -> {
-        served.incrementAndGet();
-        return HttpResponse.response("text/plain", "carried");
-      });
+            served.incrementAndGet();
+            return HttpResponse.response("text/plain", "carried");
+          }
+      );
     });
     final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
@@ -1027,9 +1110,10 @@ final class HelidonConformanceTest {
       builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
       builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
       builder.nonBlockingQueryHandler("/carried", request -> {
-        served.incrementAndGet();
-        return HttpResponse.response("text/plain", "carried");
-      });
+            served.incrementAndGet();
+            return HttpResponse.response("text/plain", "carried");
+          }
+      );
     });
     final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
@@ -1056,7 +1140,8 @@ final class HelidonConformanceTest {
   void anExpectedBodyTheHandlerReadsIsDelivered() throws Exception {
     final int port = serve(builder -> {
       builder.nonBlockingQueryPost("/echo", request ->
-          HttpResponse.response("text/plain", new String(request.body(), StandardCharsets.UTF_8)));
+          HttpResponse.response("text/plain", new String(request.body(), StandardCharsets.UTF_8))
+      );
       builder.nonBlockingQueryHandler("/after", request -> HttpResponse.response("text/plain", "after"));
     });
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
@@ -1073,6 +1158,34 @@ final class HelidonConformanceTest {
     }
   }
 
+  @Test
+  void chunkedUploadWithTrailerAllowsConnectionReuse() throws Exception {
+    final var builder = new HelidonBuilderFactory().createBuilder();
+    builder.nonBlockingQueryPost("/echo", request ->
+        HttpResponse.response("text/plain", new String(request.body(), StandardCharsets.UTF_8))
+    );
+    builder.nonBlockingQueryHandler("/next", request -> HttpResponse.response("text/plain", "next"));
+    try (final var executor = Executors.newVirtualThreadPerTaskExecutor();
+         final var server = builder.createServer(executor, "127.0.0.1", 0)) {
+      server.start();
+      try (final var socket = new java.net.Socket("127.0.0.1", boundPort(server))) {
+        socket.setSoTimeout(2_000);
+        final var out = socket.getOutputStream();
+        final var in = socket.getInputStream();
+        out.write(("POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nTrailer: X-Count\r\n\r\n"
+            + "2\r\nhe\r\n3\r\nllo\r\n0\r\nX-Count: 5\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        final var echoed = readResponse(in);
+        assertEquals(200, rawStatus(echoed), echoed);
+        assertEquals("hello", rawBody(echoed), echoed);
+
+        out.write("GET /next HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        assertEquals(java.util.List.of("200 next"), responsesUntilClosed(in));
+      }
+    }
+  }
+
   /// `HelidonRequest.closeAfterTheAnswer()` says why. Helidon fails the same way on a chunk
   /// extension, which RFC 9112 s7.1.1 allows, so a well-formed request can reach this path.
   /// A route that never reads the body is closed by Helidon itself, after its answer.
@@ -1081,19 +1194,22 @@ final class HelidonConformanceTest {
     final var served = new java.util.concurrent.atomic.AtomicInteger();
     final int port = serve(builder -> {
       builder.nonBlockingQueryPost("/read", request ->
-          HttpResponse.response("text/plain", "read " + request.body().length));
+          HttpResponse.response("text/plain", "read " + request.body().length)
+      );
       builder.nonBlockingQueryPost("/caught", request -> {
-        try {
-          return HttpResponse.response("text/plain", "read " + request.body().length);
-        } catch (final RuntimeException e) {
-          return HttpResponse.response("text/plain", "caught").withHeader("Connection", "X-Local").withHeader("X-Local", "yes");
-        }
-      });
+            try {
+              return HttpResponse.response("text/plain", "read " + request.body().length);
+            } catch (final RuntimeException e) {
+              return HttpResponse.response("text/plain", "caught").withHeader("Connection", "X-Local").withHeader("X-Local", "yes");
+            }
+          }
+      );
       builder.nonBlockingQueryPost("/ignore", request -> HttpResponse.response("text/plain", "ignored"));
       builder.nonBlockingQueryHandler("/carried", request -> {
-        served.incrementAndGet();
-        return HttpResponse.response("text/plain", "carried");
-      });
+            served.incrementAndGet();
+            return HttpResponse.response("text/plain", "carried");
+          }
+      );
     });
     final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     for (final String route : new String[]{"/read", "/caught", "/ignore"}) {
@@ -1112,7 +1228,8 @@ final class HelidonConformanceTest {
           assertEquals(200, rawStatus(answer), "the handler's own answer is the one sent: " + answer);
           assertEquals("caught", rawBody(answer), "the handler's own answer is the one sent: " + answer);
           assertEquals("close, X-Local", rawHeader(answer, "Connection"),
-              "the answer says the connection is closing and keeps the handler's option: " + answer);
+              "the answer says the connection is closing and keeps the handler's option: " + answer
+          );
           assertEquals("yes", rawHeader(answer, "X-Local"), answer);
         } else {
           assertTrue(rawStatus(answer) >= 400, "a failed read the handler let through is an error: " + answer);
@@ -1125,7 +1242,8 @@ final class HelidonConformanceTest {
 
   /// A reset counts as the end of the connection: the server closes with input it never
   /// read, which a TCP stack may report that way.
-  private static void assertNothingFollows(final java.io.InputStream in, final String message) throws java.io.IOException {
+  private static void assertNothingFollows(final java.io.InputStream in,
+                                           final String message) throws java.io.IOException {
     final var stream = new java.io.PushbackInputStream(in, 1);
     final int first;
     try {
@@ -1176,7 +1294,8 @@ final class HelidonConformanceTest {
   void bareQuestionMarkYieldsANullQuery() throws Exception {
     final int port = serve(builder ->
         builder.blockingQueryHandler("/q", request ->
-            HttpResponse.response("text/plain", String.valueOf(request.query()))));
+            HttpResponse.response("text/plain", String.valueOf(request.query()))
+        ));
     final var response = rawGet(port, "/q?");
     assertEquals(200, rawStatus(response), response);
     assertEquals("null", rawBody(response), "a bare '?' must yield null on this backend: " + response);
@@ -1201,9 +1320,11 @@ final class HelidonConformanceTest {
   void handlerResponseThatCannotBeWrittenStillFramesTheAnswer() throws Exception {
     final int port = serve(builder -> {
       builder.blockingQueryHandler("/bad-type", request ->
-          HttpResponse.response("text/plain\r\nX-Evil: 1", "SHORT"));
+          HttpResponse.response("text/plain\r\nX-Evil: 1", "SHORT")
+      );
       builder.blockingQueryHandler("/bad-header", request ->
-          HttpResponse.response("text/plain", "x").withHeader("X-Bad", "a\r\nX-Injected: 1"));
+          HttpResponse.response("text/plain", "x").withHeader("X-Bad", "a\r\nX-Injected: 1")
+      );
       builder.blockingQueryHandler("/ok", request -> HttpResponse.response("text/plain", "fine"));
     });
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
@@ -1216,14 +1337,17 @@ final class HelidonConformanceTest {
         final var failed = readResponse(in);
         assertEquals(500, rawStatus(failed), target + " -> " + failed);
         assertEquals("application/json", rawHeader(failed, "Content-Type"),
-            "the 500 is the controller's JSON answer, not Helidon's zero-byte one: " + failed);
+            "the 500 is the controller's JSON answer, not Helidon's zero-byte one: " + failed
+        );
         final var body = rawBody(failed);
         assertTrue(body.contains("msg"), failed);
         assertEquals(String.valueOf(body.getBytes(StandardCharsets.ISO_8859_1).length),
             rawHeader(failed, "Content-Length"),
-            "the 500 must declare the length of the body it sends, not of the one that failed: " + failed);
+            "the 500 must declare the length of the body it sends, not of the one that failed: " + failed
+        );
         org.junit.jupiter.api.Assertions.assertNull(rawHeader(failed, "X-Bad"),
-            "the refused header must not leak into the error answer: " + failed);
+            "the refused header must not leak into the error answer: " + failed
+        );
 
         out.write("GET /ok HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
         out.flush();
@@ -1246,7 +1370,8 @@ final class HelidonConformanceTest {
     final int port = serve(builder -> {
       builder.blockingQueryHandler("/early", request ->
           HttpResponse.response(103, "text/plain", "early".getBytes(StandardCharsets.UTF_8))
-              .withHeader("Link", "</style.css>; rel=preload"));
+              .withHeader("Link", "</style.css>; rel=preload")
+      );
       builder.blockingQueryHandler("/ok", request -> HttpResponse.response("text/plain", "fine"));
     });
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
@@ -1258,13 +1383,16 @@ final class HelidonConformanceTest {
       final var failed = readResponse(in);
       assertEquals(500, rawStatus(failed), failed);
       assertEquals("application/json", rawHeader(failed, "Content-Type"),
-          "the 500 is the controller's JSON answer: " + failed);
+          "the 500 is the controller's JSON answer: " + failed
+      );
       final var body = rawBody(failed);
       assertTrue(body.contains("\"msg\": \"Failed to process request.\""), failed);
       assertEquals(String.valueOf(body.getBytes(StandardCharsets.ISO_8859_1).length),
-          rawHeader(failed, "Content-Length"), failed);
+          rawHeader(failed, "Content-Length"), failed
+      );
       org.junit.jupiter.api.Assertions.assertNull(rawHeader(failed, "Link"),
-          "the handler's headers must not reach the error answer: " + failed);
+          "the handler's headers must not reach the error answer: " + failed
+      );
 
       out.write("GET /ok HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
       out.flush();
@@ -1285,7 +1413,8 @@ final class HelidonConformanceTest {
     final int port = serve(builder -> {
       builder.blockingQueryHandler("/echo", request -> HttpResponse.response("text/plain", "QH"));
       builder.blockingQueryHandler("/gone", request ->
-          HttpResponse.response(204, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8)));
+          HttpResponse.response(204, "text/plain", "ignored".getBytes(StandardCharsets.UTF_8))
+      );
       builder.blockingQueryPost("/pay", request -> HttpResponse.response("text/plain", "paid"));
     });
     try (final var socket = new java.net.Socket("127.0.0.1", port)) {
@@ -1346,9 +1475,11 @@ final class HelidonConformanceTest {
       };
       final var builder = new HelidonBuilderFactory().createBuilder();
       builder.blockingQueryHandler("/b", request ->
-          HttpResponse.response("text/plain", Thread.currentThread().getName() + "|" + Thread.currentThread().isVirtual()));
+          HttpResponse.response("text/plain", Thread.currentThread().getName() + "|" + Thread.currentThread().isVirtual())
+      );
       builder.nonBlockingQueryHandler("/nb", request ->
-          HttpResponse.response("text/plain", Thread.currentThread().getName() + "|" + Thread.currentThread().isVirtual()));
+          HttpResponse.response("text/plain", Thread.currentThread().getName() + "|" + Thread.currentThread().isVirtual())
+      );
       final var owned = startOwned(builder, recording);
       try (final var server = owned.server();
            final var client = HttpClient.newHttpClient()) {
@@ -1369,10 +1500,12 @@ final class HelidonConformanceTest {
   void frameworkLoggingFlowsThroughJul() throws Throwable {
     final var records = recordLogs("io.helidon", () ->
         serve(builder ->
-            builder.blockingQueryHandler("/ping", request -> HttpResponse.response("text/plain", "pong"))));
+            builder.blockingQueryHandler("/ping", request -> HttpResponse.response("text/plain", "pong")))
+    );
     assertTrue(
         records.stream().anyMatch(record -> String.valueOf(record.getLoggerName()).startsWith("io.helidon")),
-        "Helidon's start-up logging must surface through JUL; captured records: " + records.size());
+        "Helidon's start-up logging must surface through JUL; captured records: " + records.size()
+    );
   }
 
   /// Binds port 0 so the operating system picks a port no other listener holds, and reads it
@@ -1397,9 +1530,11 @@ final class HelidonConformanceTest {
       try {
         final var thrown = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
             server::start,
-            "a server that cannot bind must throw, never report success silently");
+            "a server that cannot bind must throw, never report success silently"
+        );
         assertTrue(thrown.getMessage().contains("localhost:" + occupant.getLocalPort()),
-            "no cause is available, so the message must name the address: " + thrown.getMessage());
+            "no cause is available, so the message must name the address: " + thrown.getMessage()
+        );
       } finally {
         // A mutant that drops the host guard binds the wildcard, dodges the conflict and
         // leaves a live listener this test never expected to exist; reclaim it.
@@ -1436,11 +1571,13 @@ final class HelidonConformanceTest {
       final var server = owned.server();
       try (server) {
         assertEquals(200, get(client, owned.port(), "/x").statusCode(),
-            "the server must answer while running");
+            "the server must answer while running"
+        );
       }
       org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
           () -> get(client, owned.port(), "/x"),
-          "a stopped server must refuse connections, not keep answering");
+          "a stopped server must refuse connections, not keep answering"
+      );
     }
   }
 
@@ -1468,9 +1605,11 @@ final class HelidonConformanceTest {
       final var owned = startOwned(builder, executor);
       try (final var server = owned.server()) {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, server::start,
-            "a second start must be refused, not silently ignored");
+            "a second start must be refused, not silently ignored"
+        );
         assertEquals("x", get(client, owned.port(), "/x").body(),
-            "the refused second start must leave the running server alone");
+            "the refused second start must leave the running server alone"
+        );
       }
     }
   }
@@ -1484,10 +1623,12 @@ final class HelidonConformanceTest {
     try (final var executor = Executors.newVirtualThreadPerTaskExecutor()) {
       final var config = new HelidonServerBuilder().initRestServer(executor, "localhost", 0);
       assertEquals("localhost", config.host(),
-          "initRestServer must apply the requested host to the listener");
+          "initRestServer must apply the requested host to the listener"
+      );
       final var blank = new HelidonServerBuilder().initRestServer(executor, "  ", 0);
       assertEquals(WebServer.builder().host(), blank.host(),
-          "a blank host must leave Helidon's bind-all default in place");
+          "a blank host must leave Helidon's bind-all default in place"
+      );
     }
   }
 
