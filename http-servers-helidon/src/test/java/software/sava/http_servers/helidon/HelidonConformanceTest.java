@@ -1211,18 +1211,25 @@ final class HelidonConformanceTest {
           }
       );
     });
+    assertMalformedChunkClosesConnection(port, "not-a-size\r\n0\r\n\r\n");
+    assertMalformedChunkClosesConnection(port, "2\r\nheXX0\r\n\r\n");
+    assertEquals(0, served.get(), "the request carried in the body reaches no handler");
+  }
+
+  private static void assertMalformedChunkClosesConnection(final int port, final String body) throws Exception {
     final var carried = "GET /carried HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     for (final String route : new String[]{"/read", "/caught", "/ignore"}) {
       try (final var socket = new java.net.Socket("127.0.0.1", port)) {
         socket.setSoTimeout(2_000);
         final var out = socket.getOutputStream();
         out.write(("POST " + route + " HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n"
-            + "not-a-size\r\n0\r\n\r\n" + carried).getBytes(StandardCharsets.US_ASCII));
+            + body + carried).getBytes(StandardCharsets.US_ASCII));
         out.flush();
         final var in = socket.getInputStream();
         final var answer = readResponse(in);
         assertNothingFollows(in, route + ": nothing after a body that failed to parse is served");
         if (route.equals("/ignore")) {
+          assertEquals(200, rawStatus(answer), answer);
           assertEquals("ignored", rawBody(answer), answer);
         } else if (route.equals("/caught")) {
           assertEquals(200, rawStatus(answer), "the handler's own answer is the one sent: " + answer);
@@ -1237,7 +1244,6 @@ final class HelidonConformanceTest {
         }
       }
     }
-    assertEquals(0, served.get(), "the request carried in the body reaches no handler");
   }
 
   /// A reset counts as the end of the connection: the server closes with input it never
