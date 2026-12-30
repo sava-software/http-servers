@@ -1,5 +1,13 @@
 # Changelog
 
+## [25.4.7](https://github.com/sava-software/http-servers/compare/25.4.6...25.4.7) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump solanaBOMVersion to 25.30.76 for idl-clients 25.21.0 ([6882de9](https://github.com/sava-software/http-servers/commit/6882de9e867c4a042e1102ccfacf44ff676708b4))
+* **helidon:** accept chunked uploads with trailers ([bbd9c5a](https://github.com/sava-software/http-servers/commit/bbd9c5adcf57d50fe11bdcb888c91192ab2d5aa4))
+
 ## [25.4.6](https://github.com/sava-software/http-servers/compare/25.4.5...25.4.6) (2026-12-09)
 
 
